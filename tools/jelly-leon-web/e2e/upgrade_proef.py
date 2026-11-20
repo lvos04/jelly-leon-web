@@ -43,6 +43,7 @@ import json
 import os
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -458,6 +459,11 @@ def negative_phase(api: Api, args: argparse.Namespace, report: Report, creds: di
                f"{': ' + '; '.join(damage[:4]) if damage else ''}; {verdict}")
 
 
+def kopieer_config(bron: Path, doel: Path) -> None:
+    """Behoud ook de eigenaar en rechten waarmee de oude server de database kan openen."""
+    subprocess.run(["cp", "-a", "--", bron, doel], check=True)
+
+
 def run(args: argparse.Namespace) -> tuple[Report, dict, int]:
     creds = {"admin_user": "jl-beheer", "admin_password": secrets.token_urlsafe(18), "kid_user": "jl-kind",
              "kid_password": secrets.token_urlsafe(18), "guest_password": secrets.token_urlsafe(18)}
@@ -494,7 +500,7 @@ def run(args: argparse.Namespace) -> tuple[Report, dict, int]:
         docker("stop", "-t", "30", container)
         docker("rm", "-f", container)
         snapshot_dir = work / "config-kopie"
-        shutil.copytree(dirs.config, snapshot_dir, symlinks=True)
+        kopieer_config(dirs.config, snapshot_dir)
         db = dirs.config / "data" / "jellyfin.db"
         extra["jellyfin_db_sha256_voor"] = hashlib.sha256(db.read_bytes()).hexdigest() if db.is_file() else None
         report.add("kopie van /config vóór de migratie (snapshot)", db.is_file(),
@@ -560,7 +566,7 @@ def run(args: argparse.Namespace) -> tuple[Report, dict, int]:
                    f"{len(rollback_diff)} verschillen; stream HTTP {s_status}")
         docker("rm", "-f", container, check=False)
         negative_phase(api, args, report, creds, dirs, container, old, new, before, extra)
-    except (RuntimeError, OSError) as exc:
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
         report.add("upgradeproef zonder omgevingsfout", False, f"{type(exc).__name__}: {exc}"[:300])
         exit_code = 3
     finally:

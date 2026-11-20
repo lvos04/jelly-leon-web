@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -17,6 +19,30 @@ ITEM = {"Id": "i1", "Path": "/media/muziek/Jelly Leon Test/Smoketest/01 - Sinus 
 
 FILM_PATH = f"/media/films/{upgrade_proef.FILM_RELATIVE.as_posix()}"
 FILM = {"Id": "f1", "Path": FILM_PATH, "Type": "Movie"}
+
+
+def test_configkopie_behoudt_database_eigenaar_rechten_en_symlinks(tmp_path):
+    bron = tmp_path / "config"
+    data = bron / "data"
+    data.mkdir(parents=True)
+    db = data / "jellyfin.db"
+    db.write_bytes(b"synthetische kijkgegevens")
+    db.chmod(0o600)
+    (bron / "verwijzing").symlink_to("data/jellyfin.db")
+    if os.geteuid() == 0:
+        # In de Forgejo-proef draait het kopiëren als root en de server als servicegebruiker.
+        for pad in (bron, data, db):
+            os.chown(pad, 568, 568)
+
+    kopie = tmp_path / "config-kopie"
+    upgrade_proef.kopieer_config(bron, kopie)
+    for origineel in (bron, data, db):
+        voor = origineel.stat()
+        na = (kopie / origineel.relative_to(bron)).stat()
+        assert (na.st_uid, na.st_gid, stat.S_IMODE(na.st_mode)) == (
+            voor.st_uid, voor.st_gid, stat.S_IMODE(voor.st_mode))
+    assert (kopie / "verwijzing").readlink() == Path("data/jellyfin.db")
+    assert (kopie / "verwijzing").read_bytes() == db.read_bytes()
 
 
 class FakeApi:
