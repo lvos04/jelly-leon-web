@@ -61,11 +61,14 @@ def test_all_run_steps_use_bash_with_pipefail():
             assert item.get("shell", "bash") == "bash", (job_id, item.get("name"))
 
 
-def test_push_token_only_in_job_without_third_party_code():
+def test_push_token_only_in_job_without_third_party_code(platform):
     jobs = workflow()["jobs"]
     holders = [job_id for job_id, job in jobs.items() if "secrets." in yaml.safe_dump(job)]
     assert holders == ["beoordeling"]
     job = jobs["beoordeling"]
+    if platform == ".forgejo":
+        assert "github.event_name == 'workflow_dispatch'" in job["if"].split(" && ")
+        assert "||" not in job["if"]
     text = yaml.safe_dump(job)
     for forbidden in ("npm", "node", "playwright", "pip install", "web_smoke", "upstream_sync.py", "setup-node"):
         assert forbidden not in text, f"'{forbidden}' in de job met het pushtoken"

@@ -1,7 +1,9 @@
-# Handmatige vergelijking met stabiele upstream-tags. Alleen een volledig geteste reviewbranch mag naar Forgejo.
+# Wekelijkse compatibiliteitsproef. Alleen bij handmatig starten kan een geteste reviewbranch naar Forgejo.
 name: Upstream-sync webclient
 
 on:
+  schedule:
+    - cron: '37 4 * * 1'
   workflow_dispatch:
     inputs:
       tag:
@@ -42,7 +44,7 @@ env:
 
 jobs:
   detecteer:
-    if: github.ref_name == github.event.repository.default_branch
+    if: github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch
     name: Nieuwe stabiele upstream-tags bepalen
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -179,7 +181,7 @@ jobs:
 
       - name: Bundle en rapport uploaden (ook bij falen, ter analyse)
         if: always()
-        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # Forgejo v4 (4.3.1)
         with:
           name: upstream-sync-web-${{ matrix.tag }}
           retention-days: 30
@@ -189,7 +191,7 @@ jobs:
             ${{ runner.temp }}/e2e/
 
       - name: Geslaagde sync markeren (alleen als ALLE stappen hierboven groen waren)
-        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # Forgejo v4 (4.3.1)
         with:
           name: upstream-sync-web-geslaagd-${{ matrix.tag }}
           retention-days: 30
@@ -200,7 +202,7 @@ jobs:
     name: sync/${{ matrix.tag }} pushen ter beoordeling (alleen met JLW_SYNC_PUSH_TOKEN; nooit naar productie)
     needs: [detecteer, sync]
     # Per tag: ook als een andere tag faalde. Zonder geslaagd-artefact wordt er niets gepusht.
-    if: ${{ always() && needs.detecteer.outputs.heeft_kandidaat == 'true' }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.detecteer.outputs.heeft_kandidaat == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -219,7 +221,7 @@ jobs:
       - name: Geslaagde sync ophalen (bestaat alleen als alle controles van deze tag groen waren)
         id: ophalen
         continue-on-error: true
-        uses: https://code.forgejo.org/forgejo/download-artifact@c850b930e6ba138125429b7e5c93fc707a7f8427 # v4.1.4
+        uses: https://code.forgejo.org/forgejo/download-artifact@d8d0a99033603453ad2255e58720b460a0555e1e # Forgejo v4 (4.1.4)
         with:
           name: upstream-sync-web-geslaagd-${{ matrix.tag }}
           path: ${{ runner.temp }}/geslaagd

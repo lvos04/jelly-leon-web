@@ -9,7 +9,7 @@ GPL-2.0-or-later (zie [`LICENSE`](LICENSE)); gebaseerd op Jellyfin, met dank aan
 > Technische identiteit blijft **Jellyfin** (`jellyfin-web` 12.4.0, clientnaam "Jellyfin Web" richting de server);
 > alleen de **zichtbare naam** is "Jelly Leon" (browsertitel en PWA-naam, patch JLW-0002 — de enige merkwijziging).
 
-De [Linux-CI](https://git.medialeon.nl/leon/jelly-leon-web/actions?workflow=jelly-leon-web-ci.yml) bouwt en test de webclient. Upstream-sync en Cloudflare Pages starten handmatig via Forgejo Actions.
+De [Linux-CI](https://git.medialeon.nl/leon/jelly-leon-web/actions?workflow=jelly-leon-web-ci.yml) bouwt en test de webclient. Forgejo controleert wekelijks op compatibiliteit met nieuwe upstream-tags. Het pushen van een geteste reviewbranch en publicatie naar Cloudflare Pages vereisen elk een handmatige start.
 
 ## Contractronde 1.3 (2026-11-10) — [`ADR-0012`](docs/adr/ADR-0012-contract-1-3.md)
 
