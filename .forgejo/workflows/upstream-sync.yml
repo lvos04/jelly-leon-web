@@ -47,7 +47,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      kandidaten: ${{ steps.kies.outputs.kandidaten }}
+      # Een lege matrix verwijdert de job op Forgejo en blokkeert haar afhankelijke job.
+      # De jobvoorwaarde slaat de ene lege beoordelingsronde over.
+      matrixtags: ${{ steps.kies.outputs.heeft_kandidaat == 'true' && steps.kies.outputs.kandidaten || '["geen-kandidaat"]' }}
       heeft_kandidaat: ${{ steps.kies.outputs.heeft_kandidaat }}
     steps:
       - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -104,7 +106,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        tag: ${{ fromJSON(needs.detecteer.outputs.kandidaten) }}
+        tag: ${{ fromJSON(needs.detecteer.outputs.matrixtags) }}
     steps:
       - name: Checkout standaardbranch (volledige historie)
         uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -143,15 +145,7 @@ jobs:
           node-version: 24.22.2
 
       - name: Upstream-kwaliteit en productiebuild
-        run: |
-          set -euo pipefail
-          npm ci --no-audit --no-fund
-          npm run lint
-          npm run stylelint
-          npm run build:check
-          npm test
-          npm run build:production
-          npm run escheck
+        run: bash tools/jelly-leon-web/forgejo-npm.sh lint stylelint build:check test build:production escheck
 
       - name: Web-client-smoketest tegen de officiële server van dezelfde versie
         env:
@@ -213,7 +207,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        tag: ${{ fromJSON(needs.detecteer.outputs.kandidaten) }}
+        tag: ${{ fromJSON(needs.detecteer.outputs.matrixtags) }}
     steps:
       # Schone runner: hier draait geen upstream-code en geen npm. De checkout is alleen de basis voor de bundle.
       - name: Checkout (basis voor de bundle; er wordt niets uit de repo uitgevoerd)

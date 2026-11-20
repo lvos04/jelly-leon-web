@@ -50,7 +50,7 @@ jobs:
           ref: ccr-c133d7a0-kuz1cv
           token: ${{ secrets.BRON_LEESTOKEN }}
           path: contractbron
-          sparse-checkout: docs/platform-v2
+          # Ook oudere contractblobs moeten na het verwijderen van het leestoken lokaal beschikbaar zijn.
           fetch-depth: 0
           persist-credentials: false
 
@@ -91,7 +91,7 @@ jobs:
             echo "$workflow"
             sed -E 's@(uses: )https://(github\.com|code\.forgejo\.org)/@\1@' "$workflow" | actionlint -
           done
-          shellcheck tools/jelly-leon-web/e2e/forgejo-proef.sh
+          shellcheck tools/jelly-leon-web/forgejo-npm.sh tools/jelly-leon-web/e2e/forgejo-proef.sh
 
   kwaliteit:
     name: Upstream-kwaliteit (${{ matrix.command }})
@@ -118,11 +118,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Afhankelijkheden (exact volgens package-lock.json)
-        run: npm ci --no-audit --no-fund
-
-      - name: npm run ${{ matrix.command }}
-        run: npm run "${{ matrix.command }}"
+      - name: Afhankelijkheden en npm run ${{ matrix.command }}
+        env:
+          OPDRACHT: ${{ matrix.command }}
+        run: bash tools/jelly-leon-web/forgejo-npm.sh "$OPDRACHT"
 
   build:
     name: Productiebuild + artefact (in de Node-image op digest)
@@ -149,16 +148,10 @@ jobs:
           node --version
           npm --version
 
-      - name: Afhankelijkheden
-        run: npm ci --no-audit --no-fund
-
-      - name: Productiebuild
+      - name: Productiebuild en ES5-controle met de vastgezette afhankelijkheden
         env:
           JELLYFIN_VERSION: ${{ github.sha }}
-        run: npm run build:production
-
-      - name: ES5-controle van de bundel (upstream es-check)
-        run: npm run escheck
+        run: bash tools/jelly-leon-web/forgejo-npm.sh build:production escheck
 
       - name: Artefact samenstellen (tarball, sha256, bouwinfo)
         id: pakket

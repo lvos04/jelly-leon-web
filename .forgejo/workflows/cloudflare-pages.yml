@@ -35,8 +35,7 @@ jobs:
         env:
           JELLYFIN_VERSION: ${{ github.sha }}
         run: |
-          npm ci --no-audit --no-fund
-          npm run build:production
+          bash tools/jelly-leon-web/forgejo-npm.sh build:production
           jq '.multiserver=true | .servers=["http://localhost:8096"]' dist/config.json > dist/config.preview
           mv dist/config.preview dist/config.json
       - uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
