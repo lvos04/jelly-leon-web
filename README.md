@@ -7,11 +7,14 @@
 <img alt="Logo Banner" src="https://raw.githubusercontent.com/jellyfin/jellyfin-ux/master/branding/SVG/banner-logo-solid.svg?sanitize=true"/>
 <br/>
 <br/>
-<a href="https://github.com/jellyfin/jellyfin-web">
-<img alt="GPL 2.0 License" src="https://img.shields.io/github/license/jellyfin/jellyfin-web.svg"/>
+<a href="https://git.medialeon.nl/leon/jelly-leon-web/src/branch/ccr-c133d7a0-kuz1cv/LICENSE">
+<img alt="GPL-2.0-or-later" src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue"/>
 </a>
-<a href="https://github.com/jellyfin/jellyfin-web/releases">
-<img alt="Current Release" src="https://img.shields.io/github/release/jellyfin/jellyfin-web.svg"/>
+<a href="https://git.medialeon.nl/leon/jelly-leon-web/releases">
+<img alt="Current Release" src="https://git.medialeon.nl/leon/jelly-leon-web/badges/release.svg"/>
+</a>
+<a href="https://git.medialeon.nl/leon/jelly-leon-web/actions?workflow=jelly-leon-web-ci.yml">
+<img alt="Jelly Leon Web CI" src="https://git.medialeon.nl/leon/jelly-leon-web/badges/workflows/jelly-leon-web-ci.yml/badge.svg"/>
 </a>
 <a href="https://translate.jellyfin.org/projects/jellyfin/jellyfin-web/?utm_source=widget">
 <img src="https://translate.jellyfin.org/widgets/jellyfin/-/jellyfin-web/svg-badge.svg" alt="Translation Status"/>
@@ -49,8 +52,8 @@ Jellyfin Web is the frontend used for most of the clients available for end user
 1. Clone or download this repository.
 
    ```sh
-   git clone https://github.com/jellyfin/jellyfin-web.git
-   cd jellyfin-web
+   git clone https://git.medialeon.nl/leon/jelly-leon-web.git
+   cd jelly-leon-web
    ```
 
 2. Install build dependencies in the project directory.

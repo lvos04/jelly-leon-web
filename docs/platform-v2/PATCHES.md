@@ -33,6 +33,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 |---|---|---|---|
 | JLW-0001 | Repository-guard op upstream-workflow `workflow_run.yml` | workflow-guard (veiligheid) | actief |
 | JLW-0002 | Zichtbare naam "Jelly Leon" (titel, PWA-manifest, standaardpaginatitel) | merk (alleen zichtbare naam) | actief |
+| JLW-0003 | Bronverwijzingen naar Forgejo | documentatie en pakketmetadata | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -64,6 +65,18 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Upstream-PR-kans | Nihil (eigen merk). |
 | Test | `check_fork_consistency.py` (CI *forkregels* en sync): in de bestanden uit `baseline.json` → `zichtbare_naam` is elke afwijkende regel exact de upstream-regel met "Jellyfin" → "Jelly Leon", regelaantal gelijk, en de naam is echt toegepast (`tests/test_patch_register_and_consistency.py::test_zichtbare_naam_*`). Web-client-smoketest: fork-build serveert titel, application-name en manifest "Jelly Leon"; de stock-webclient "Jellyfin"; na terugzetten naar stock weer "Jellyfin" en daarna vooruit weer "Jelly Leon" (`test-evidence/p40-web-smoke/`). |
 | Bekend bij volgende sync | Verandert upstream een van deze regels, dan geeft de 3-weg-toepassing van de herbasis een conflict (exit 2) of meldt `check_fork_consistency.py` een afwijking die geen pure naamwijziging is; dan de regel opnieuw beoordelen. Logo/woordmerk (afbeelding in `@jellyfin/ux-web`) blijft Jellyfin tot de gebruiker een eigen logo kiest (followup). |
+
+## JLW-0003 — Bronverwijzingen naar Forgejo
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Doel | De clone-instructie, badges en npm-metadata verwijzen naar de Forgejo-repository van de webfork. |
+| Bestanden | `README.md`, `package.json` |
+| Technische identiteit | De pakketnaam en versie volgen de upstream-basis. Alleen het veld `repository` wijst naar de fork. |
+| Waarom geen plugin/configuratie | Git en npm lezen deze gegevens uit de README en de pakketmetadata. |
+| Upstream-PR-kans | Fork-specifiek. |
+| Test | `patch_register_check.py` controleert de geregistreerde bestanden. `check_fork_consistency.py` bewaakt de pakketidentiteit en het lockbestand. |
 
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 

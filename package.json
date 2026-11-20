@@ -2,7 +2,7 @@
   "name": "jellyfin-web",
   "version": "12.4.0",
   "description": "Web interface for Jellyfin",
-  "repository": "https://github.com/jellyfin/jellyfin-web",
+  "repository": "https://git.medialeon.nl/leon/jelly-leon-web",
   "license": "GPL-2.0-or-later",
   "devDependencies": {
     "@babel/core": "7.29.7",

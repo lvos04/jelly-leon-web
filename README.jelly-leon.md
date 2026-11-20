@@ -2,12 +2,14 @@
 
 Webclient van **Jelly Leon** (TrueNAS Home Platform V2, project B03 "Universele mediaserver") — een fork van
 [`jellyfin/jellyfin-web`](https://github.com/jellyfin/jellyfin-web), sinds P4-0 op **v12.4** (daarvoor v10.11.11), met
-volledige upstream-historie. De upstream-README staat ongewijzigd in [`README.md`](README.md). Licentie:
+volledige upstream-historie. De [Forgejo-repository](https://git.medialeon.nl/leon/jelly-leon-web) bevat de bouwinstructies in [`README.md`](README.md). Licentie:
 GPL-2.0-or-later (zie [`LICENSE`](LICENSE)); gebaseerd op Jellyfin, met dank aan alle
 [upstream-bijdragers](CONTRIBUTORS.md).
 
 > Technische identiteit blijft **Jellyfin** (`jellyfin-web` 12.4.0, clientnaam "Jellyfin Web" richting de server);
 > alleen de **zichtbare naam** is "Jelly Leon" (browsertitel en PWA-naam, patch JLW-0002 — de enige merkwijziging).
+
+De [Linux-CI](https://git.medialeon.nl/leon/jelly-leon-web/actions?workflow=jelly-leon-web-ci.yml) bouwt en test de webclient. Upstream-sync en Cloudflare Pages starten handmatig via Forgejo Actions.
 
 ## Contractronde 1.3 (2026-11-10) — [`ADR-0012`](docs/adr/ADR-0012-contract-1-3.md)
 
@@ -62,8 +64,8 @@ GPL-2.0-or-later (zie [`LICENSE`](LICENSE)); gebaseerd op Jellyfin, met dank aan
 ## Eerdere stand (P0 + contractronde 1.2, 2026-11-09, op v10.11.11)
 
 - 0 core-patches: de broncode is identiek aan upstream v10.11.11 ([`PATCHES.md`](docs/platform-v2/PATCHES.md)).
-- Forkregels, upstream-sync en CI: [`tools/jelly-leon-web/`](tools/jelly-leon-web), [`.github/workflows/jelly-leon-web-ci.yml`](.github/workflows/jelly-leon-web-ci.yml),
-  [`.github/workflows/upstream-sync.yml`](.github/workflows/upstream-sync.yml).
+- Forkregels, upstream-sync en CI: [`tools/jelly-leon-web/`](tools/jelly-leon-web), [`.forgejo/workflows/jelly-leon-web-ci.yml`](.forgejo/workflows/jelly-leon-web-ci.yml),
+  [`.forgejo/workflows/upstream-sync.yml`](.forgejo/workflows/upstream-sync.yml).
 - Lokaal gemeten: `npm ci`, eslint, stylelint, tsc, vitest (160/160), productiebuild, es-check, 50 tool-tests en de
   web-client-smoketest (fork 30/30 incl. herstart en terugzetten, Chromium tegen de officiële server) — zie
   [`BOUWVERIFICATIE_P0.md`](docs/platform-v2/BOUWVERIFICATIE_P0.md) §7 (review).
