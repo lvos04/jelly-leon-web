@@ -8,6 +8,7 @@ docs/platform-v2/
 docs/adr/
 deploy/
 tools/jelly-leon-web/
+.forgejo/workflows/
 .github/workflows/jelly-leon-web-ci.yml
 .github/workflows/upstream-sync.yml
 # Gereserveerd voor latere fasen (nieuwe, eigen code; nog leeg in P0):

@@ -38,6 +38,7 @@ import json
 import os
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -235,9 +236,13 @@ def start_server(args: argparse.Namespace, dirs: ServerDirs, name: str, fork_web
     """
     if fork_web is None:
         fork_web = args.mode == "fork"
+    runner = os.environ.get("JLW_PROEFRUNNER")
+    netwerk = ["--network", f"container:{runner}"] if runner else [
+        "-p", f"{socket.gethostbyname('localhost')}:{args.port}:8096"
+    ]
     cmd = [
         "run", "-d", "--name", name, "--user", dirs.user, "--cap-drop", "ALL",
-        "--security-opt", "no-new-privileges", "-p", f"127.0.0.1:{args.port}:8096",
+        "--security-opt", "no-new-privileges", *netwerk,
         "-v", f"{dirs.config}:/config", "-v", f"{dirs.cache}:/cache", "-v", f"{dirs.media}:{LIBRARY_PATH}:ro",
     ]
     if dirs.films is not None:
@@ -722,14 +727,15 @@ def main(argv: list[str] | None = None) -> int:
         "kid_user": "jl-kind",
         "kid_password": secrets.token_urlsafe(18),
     }
-    base = args.url or f"http://127.0.0.1:{args.port}"
+    base = args.url or f"http://localhost:{args.port}"
     report = Report(mode=args.mode, base_url=base, image=args.image if not args.url else "extern")
     report.secrets += [creds["admin_password"], creds["kid_password"]]
     if args.mode == "fork" and (args.dist / "index.html").is_file():
         report.facts["dist_index_sha256"] = hashlib.sha256((args.dist / "index.html").read_bytes()).hexdigest()
         report.facts["dist_bestanden"] = sum(1 for p in args.dist.rglob("*") if p.is_file())
 
-    container = f"jlw-web-smoke-{args.mode}-{os.getpid()}"
+    runner = os.environ.get("JLW_PROEFRUNNER")
+    container = f"{runner}-server" if runner else f"jlw-web-smoke-{args.mode}-{os.getpid()}"
     work = Path(tempfile.mkdtemp(prefix="jlw-web-smoke-"))
     exit_code = 0
     dirs: ServerDirs | None = None

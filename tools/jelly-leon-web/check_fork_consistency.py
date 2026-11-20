@@ -114,8 +114,9 @@ VISIBLE_NAME_KEY = "zichtbare_naam"
 TOOLCHAIN_KEY = "toolchain"
 EXACT_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
 ENGINE_RE = re.compile(r"^>=\s*(\d+(?:\.\d+){0,2})$")
-OWN_WORKFLOWS = (".github/workflows/jelly-leon-web-ci.yml", ".github/workflows/upstream-sync.yml")
-CI_WORKFLOW = ".github/workflows/jelly-leon-web-ci.yml"
+CI_WORKFLOWS = (".github/workflows/jelly-leon-web-ci.yml", ".forgejo/workflows/jelly-leon-web-ci.yml")
+OWN_WORKFLOWS = (*CI_WORKFLOWS, ".github/workflows/upstream-sync.yml",
+                 ".forgejo/workflows/upstream-sync.yml", ".forgejo/workflows/cloudflare-pages.yml")
 SMOKE_TEST = "tools/jelly-leon-web/e2e/web_smoke.py"
 NODE_VERSION_RE = re.compile(r"^\s*node-version:\s*['\"]?([^'\"\s#]+)", re.MULTILINE)
 SERVER_ENV_RE = re.compile(r"^\s*JLW_SERVER_IMAGE:\s*(\S+)", re.MULTILINE)
@@ -264,11 +265,13 @@ def check_toolchain(repo: Path, baseline: dict) -> list[str]:
         for found in CONTAINER_IMAGE_RE.findall(text):
             if "node:" in found and found != node_image:
                 errors.append(f"{rel}: build-container {found} ≠ toolchain.node_image ({BASELINE_REL})")
-    ci = repo / CI_WORKFLOW
-    if ci.is_file():
+    for rel in CI_WORKFLOWS:
+        ci = repo / rel
+        if not ci.is_file():
+            continue
         found = SERVER_ENV_RE.findall(ci.read_text(encoding="utf-8"))
         if found != [server_image]:
-            errors.append(f"{CI_WORKFLOW}: JLW_SERVER_IMAGE {found or 'ontbreekt'} ≠ toolchain.server_image ({BASELINE_REL})")
+            errors.append(f"{rel}: JLW_SERVER_IMAGE {found or 'ontbreekt'} ≠ toolchain.server_image ({BASELINE_REL})")
     smoke = repo / SMOKE_TEST
     if smoke.is_file():
         found = SMOKE_DEFAULT_RE.findall(smoke.read_text(encoding="utf-8"))

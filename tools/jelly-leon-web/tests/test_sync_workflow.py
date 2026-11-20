@@ -1,4 +1,4 @@
-"""Tests voor .github/workflows/upstream-sync.yml (simulator: de echte run-scripts van de workflow in bash).
+"""Tests voor beide upstream-sync-workflows (simulator: de echte run-scripts van de workflow in bash).
 
 Bewaakt drie dingen die actionlint niet ziet:
   * fouten in een pijplijn (tagdetectie | tee) laten de stap falen, nooit stil "geen kandidaat" (pipefail);
@@ -25,6 +25,12 @@ TOKEN = "neppe-testwaarde-pushtoken-jlw-Z05-q7Xk2Rm9Vt4Lp8Wd"
 # De vorm waarin de workflow het token gebruikt: base64("x-access-token:" + token) in de extraheader.
 AUTH_B64 = base64.b64encode(f"x-access-token:{TOKEN}".encode()).decode()
 MASK_LINE = f"::add-mask::{AUTH_B64}"
+
+
+@pytest.fixture(autouse=True, params=[".github", ".forgejo"])
+def platform(request, monkeypatch):
+    monkeypatch.setattr(__name__ + ".WORKFLOW", REPO_ROOT / request.param / "workflows/upstream-sync.yml")
+    return request.param
 
 
 def workflow() -> dict:
@@ -130,6 +136,7 @@ def clean_runner_checkout(ctx: dict, name: str) -> tuple[Path, dict]:
     shutil.copy(ctx["bundle"], runner / "geslaagd" / "sync.bundle")
     gitconfig = tmp / f"{name}.gitconfig"
     gitconfig.write_text(f'[url "file://{ctx["remote"]}"]\n\tinsteadOf = https://github.com/lvos04/test.git\n'
+                         f'[url "file://{ctx["remote"]}"]\n\tinsteadOf = https://git.medialeon.nl/lvos04/test.git\n'
                          "[user]\n\tname = t\n\temail = t@example.invalid\n", encoding="utf-8")
     env = {"SYNC_TAG": "v1.0.1", "REPO": "lvos04/test", "RUNNER_TEMP": str(runner),
            "GITHUB_STEP_SUMMARY": str(runner / "summary"), "GIT_CONFIG_GLOBAL": str(gitconfig),
@@ -137,15 +144,18 @@ def clean_runner_checkout(ctx: dict, name: str) -> tuple[Path, dict]:
     return checkout, env
 
 
-def test_bundle_is_pushed_from_clean_runner_without_leaking_token_or_running_hooks(synced):
+def test_bundle_is_pushed_from_clean_runner_without_leaking_token_or_running_hooks(synced, platform):
     checkout, env = clean_runner_checkout(synced, "runner1")
     script = step("beoordeling", "sync/<tag> pushen")["run"]
     proc = run_step(script, checkout, {**env, "PUSH_TOKEN": TOKEN})
     assert proc.returncode == 0, proc.stderr
     remote = synced["remote"]
     assert git(remote, "rev-parse", "refs/heads/sync/v1.0.1") == git(synced["fork"], "rev-parse", "sync/v1.0.1")
-    assert git(remote, "rev-parse", "refs/tags/upstream-v1.0.1^{commit}") == git(
-        synced["fork"], "rev-parse", "upstream-v1.0.1^{commit}")
+    if platform == ".forgejo":
+        assert git(remote, "tag", "--list", "upstream-v1.0.1") == ""
+    else:
+        assert git(remote, "rev-parse", "refs/tags/upstream-v1.0.1^{commit}") == git(
+            synced["fork"], "rev-parse", "upstream-v1.0.1^{commit}")
     assert TOKEN not in proc.stdout + proc.stderr
     # De base64-vorm mag alleen in de add-mask-opdracht zelf staan (die GitHub niet toont), nergens anders.
     leaked = [line for line in (proc.stdout + proc.stderr).splitlines() if AUTH_B64 in line and line != MASK_LINE]

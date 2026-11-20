@@ -461,12 +461,13 @@ def negative_phase(api: Api, args: argparse.Namespace, report: Report, creds: di
 def run(args: argparse.Namespace) -> tuple[Report, dict, int]:
     creds = {"admin_user": "jl-beheer", "admin_password": secrets.token_urlsafe(18), "kid_user": "jl-kind",
              "kid_password": secrets.token_urlsafe(18), "guest_password": secrets.token_urlsafe(18)}
-    base = f"http://127.0.0.1:{args.port}"
+    base = f"http://localhost:{args.port}"
     report = Report(mode="upgrade", base_url=base, image=f"{args.old_image} → {args.image}")
     report.secrets += [creds["admin_password"], creds["kid_password"], creds["guest_password"]]
     extra: dict = {}
     work = Path(tempfile.mkdtemp(prefix="jlw-upgrade-"))
-    container = f"jlw-upgrade-{os.getpid()}"
+    runner = os.environ.get("JLW_PROEFRUNNER")
+    container = f"{runner}-server" if runner else f"jlw-upgrade-{os.getpid()}"
     api = Api(base, timeout=30)
     exit_code = 0
 

@@ -1,0 +1,311 @@
+name: Jelly Leon Web CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - 'release*'
+      - 'ccr-**'
+      - 'sync/**'
+      - 'release/**'
+    tags:
+      - 'v*-jl.*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: jelly-leon-web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Officiële upstream-server van dezelfde versie als de basis (v12.4), op digest vastgezet (= toolchain.server_image).
+  JLW_SERVER_IMAGE: docker.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+  # Vorige basis (10.11.11) voor de upgradeproef met behoud van kijkgegevens (JLT-60/61 webdeel).
+  JLW_OUDE_SERVER_IMAGE: docker.io/jellyfin/jellyfin:10.11.11@sha256:aefb67e6a7ff1debdd154a78a7bbb780fd0c873d8639210a7f6a2016ad2b35db
+
+jobs:
+  forkregels:
+    name: Forkregels (patchregister, identiteit, workflows, tool-tests)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout (volledige historie voor de upstream-basis)
+        uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Vastgezette contractbron en huidige bronbranch ophalen
+        uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: leon/ai-server-manager
+          ref: ccr-c133d7a0-kuz1cv
+          token: ${{ secrets.BRON_LEESTOKEN }}
+          path: contractbron
+          sparse-checkout: docs/platform-v2
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Python 3.12 en geïsoleerde testomgeving
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/jlw-venv"
+          echo "$RUNNER_TEMP/jlw-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Testafhankelijkheden
+        run: python -m pip install --disable-pip-version-check -r tools/jelly-leon-web/requirements-dev.txt
+
+      - name: Versie, technische identiteit en EVIDENCE.json
+        run: python tools/jelly-leon-web/check_fork_consistency.py
+
+      - name: Patchregister (elke afwijking van upstream geregistreerd)
+        run: python tools/jelly-leon-web/patch_register_check.py
+
+      - name: Platformcontract vergelijken met de privébron
+        run: python tools/jelly-leon-web/contract_drift.py --bron-map contractbron --github
+
+      - name: Upstream-geheimen achter repository-guards, eigen workflows vastgezet
+        run: python tools/jelly-leon-web/workflow_check.py --overzicht
+
+      - name: Register van upstream-gedrag, webdeel (haakpunten bestaan nog op de basis)
+        run: python tools/jelly-leon-web/upstream_gedrag_check.py --overzicht
+
+      - name: Tests van de forktools (incl. EX48-simulatie)
+        env:
+          JLW_CONTRACTBRON: ${{ github.workspace }}/contractbron
+        run: python -m pytest -q -c tools/jelly-leon-web/pytest.ini tools/jelly-leon-web/tests
+
+      - name: Eigen workflows controleren (actionlint + shellcheck, beide vastgezet via requirements-dev.txt)
+        run: |
+          shellcheck --version | head -n 2
+          actionlint .github/workflows/jelly-leon-web-ci.yml .github/workflows/upstream-sync.yml
+          # Actionlint verwacht eigenaar/repo. Alleen de twee Forgejo-actiehosts worden voor de parser ingekort.
+          for workflow in .forgejo/workflows/*.yml; do
+            echo "$workflow"
+            sed -E 's@(uses: )https://(github\.com|code\.forgejo\.org)/@\1@' "$workflow" | actionlint -
+          done
+          shellcheck tools/jelly-leon-web/e2e/forgejo-proef.sh
+
+  kwaliteit:
+    name: Upstream-kwaliteit (${{ matrix.command }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: docker.io/library/node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        command:
+          - lint
+          - stylelint
+          - build:check
+          - test
+    steps:
+      - name: Git en certificaten voor de Forgejo-checkout
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates
+
+      - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Afhankelijkheden (exact volgens package-lock.json)
+        run: npm ci --no-audit --no-fund
+
+      - name: npm run ${{ matrix.command }}
+        run: npm run "${{ matrix.command }}"
+
+  build:
+    name: Productiebuild + artefact (in de Node-image op digest)
+    needs: forkregels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Zelfde image als de web-stage van leon/jelly-leon (NODE_IMAGE) = toolchain.node_image in baseline.json.
+    container:
+      image: docker.io/library/node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9
+    outputs:
+      artefact: ${{ steps.pakket.outputs.artefact }}
+    steps:
+      - name: Git en certificaten voor de Forgejo-checkout
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends git ca-certificates
+
+      - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Toolchain in de image
+        run: |
+          node --version
+          npm --version
+
+      - name: Afhankelijkheden
+        run: npm ci --no-audit --no-fund
+
+      - name: Productiebuild
+        env:
+          JELLYFIN_VERSION: ${{ github.sha }}
+        run: npm run build:production
+
+      - name: ES5-controle van de bundel (upstream es-check)
+        run: npm run escheck
+
+      - name: Artefact samenstellen (tarball, sha256, bouwinfo)
+        id: pakket
+        env:
+          COMMIT: ${{ github.sha }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          fork_version=$(node -p "require('./tools/jelly-leon-web/baseline.json').fork_version")
+          name="jelly-leon-web-${fork_version}-${COMMIT:0:12}"
+          mkdir -p "$RUNNER_TEMP/artefact"
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='@0' -czf "$RUNNER_TEMP/artefact/$name.tar.gz" -C dist .
+          (cd "$RUNNER_TEMP/artefact" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          # De image heeft geen Python; bouwinfo met Node (zelfde velden als voorheen, plus de gebruikte image).
+          node - "$RUNNER_TEMP/artefact/bouwinfo.json" <<'JS'
+          const fs = require('fs');
+          const path = require('path');
+          const { execSync } = require('child_process');
+          const baseline = require(path.resolve('tools/jelly-leon-web/baseline.json'));
+          const count = (dir) => fs.readdirSync(dir, { withFileTypes: true })
+            .reduce((n, e) => n + (e.isDirectory() ? count(path.join(dir, e.name)) : 1), 0);
+          const info = {
+            artefact: 'jelly-leon-web dist (productiebuild)',
+            forkversie: baseline.fork_version,
+            upstream_tag: baseline.upstream_tag,
+            zichtbare_naam: baseline.zichtbare_naam ? baseline.zichtbare_naam.naam : null,
+            commit: process.env.COMMIT,
+            ref: process.env.REF_NAME,
+            node: process.version,
+            npm: execSync('npm --version').toString().trim(),
+            bouwimage: baseline.toolchain.node_image,
+            bestanden: count('dist'),
+            let_op: 'Geen release. Wordt als build-context/artefact gebruikt door leon/jelly-leon (deploy/allinone).'
+          };
+          fs.writeFileSync(process.argv[2], JSON.stringify(info, null, 2) + '\n');
+          JS
+          cat "$RUNNER_TEMP/artefact/bouwinfo.json"
+          echo "artefact=$name" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Web-client-artefact"
+            echo "- \`$name.tar.gz\` — sha256 \`$(cut -d' ' -f1 "$RUNNER_TEMP/artefact/$name.tar.gz.sha256")\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Artefact uploaden
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: jelly-leon-web-dist
+          retention-days: 30
+          if-no-files-found: error
+          path: ${{ runner.temp }}/artefact/
+
+  web-e2e:
+    name: Web-client-smoketest (Chromium + officiële server 12.4, fork en stock, Modern + Legacy, simulator)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Artefact ophalen
+        uses: https://code.forgejo.org/forgejo/download-artifact@c850b930e6ba138125429b7e5c93fc707a7f8427 # v4.1.4
+        with:
+          name: jelly-leon-web-dist
+          path: ${{ runner.temp }}/artefact
+
+      - name: Artefact controleren en uitpakken
+        env:
+          ARTEFACT: ${{ needs.build.outputs.artefact }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/artefact"
+          sha256sum -c "$ARTEFACT.tar.gz.sha256"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          tar -xzf "$ARTEFACT.tar.gz" -C "$GITHUB_WORKSPACE/dist"
+          test -f "$GITHUB_WORKSPACE/dist/index.html"
+
+      - name: Serverimage ophalen (digest-gepind)
+        run: docker pull "$JLW_SERVER_IMAGE"
+
+      - name: Smoketest met de fork-build (Modern + Legacy, herstart, terugzetten naar stock-web en weer vooruit)
+        run: >
+          bash tools/jelly-leon-web/e2e/forgejo-proef.sh fork "$RUNNER_TEMP/e2e" "$JLW_SERVER_IMAGE"
+
+      # Referentie (B03-014 "stock-client-smoketest", JW1 "smoketest fork/stock"): dezelfde reizen met de webclient die
+      # in de officiële image zit. Draait ook als de fork-stap faalt, zodat het verschil fork ↔ stock zichtbaar is.
+      - name: Smoketest met de stock-webclient uit dezelfde serverimage (Modern + Legacy, herstart)
+        if: ${{ !cancelled() }}
+        run: >
+          bash tools/jelly-leon-web/e2e/forgejo-proef.sh stock "$RUNNER_TEMP/e2e" "$JLW_SERVER_IMAGE"
+
+      - name: Rapport en schermafbeeldingen bewaren
+        if: always()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: web-smoke
+          retention-days: 14
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/e2e/
+
+  upgrade-e2e:
+    name: Upgradeproef 10.11.11 → 12.4 met behoud van kijkgegevens (simulator)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: https://github.com/actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Artefact ophalen
+        uses: https://code.forgejo.org/forgejo/download-artifact@c850b930e6ba138125429b7e5c93fc707a7f8427 # v4.1.4
+        with:
+          name: jelly-leon-web-dist
+          path: ${{ runner.temp }}/artefact
+
+      - name: Artefact controleren en uitpakken
+        env:
+          ARTEFACT: ${{ needs.build.outputs.artefact }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/artefact"
+          sha256sum -c "$ARTEFACT.tar.gz.sha256"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          tar -xzf "$ARTEFACT.tar.gz" -C "$GITHUB_WORKSPACE/dist"
+          test -f "$GITHUB_WORKSPACE/dist/index.html"
+
+      - name: Serverimages ophalen (oud en nieuw, digest-gepind)
+        run: |
+          docker pull "$JLW_OUDE_SERVER_IMAGE"
+          docker pull "$JLW_SERVER_IMAGE"
+
+      # JLT-61 (b) met stock-images: gemeten (2026-11-09) start de oude 10.11.11-image zonder weigering op de door
+      # 12.4 gemigreerde data. Dat gedrag wordt hier vastgelegd (--negatief-verwacht start) en stille schade blijft een
+      # fout; de weigering zelf hoort in de jelly-leon-image (ADR-0011). EVIDENCE: JLT-61 (b) Sim-mislukt.
+      - name: Upgradeproef (VÓÓR = NA per gebruiker, browser Modern + Legacy, hervatten, terugzetten, negatieve proef)
+        run: >
+          bash tools/jelly-leon-web/e2e/forgejo-proef.sh upgrade "$RUNNER_TEMP/upgrade"
+          "$JLW_SERVER_IMAGE" "$JLW_OUDE_SERVER_IMAGE"
+
+      - name: Rapport bewaren
+        if: always()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+        with:
+          name: upgrade-proef
+          retention-days: 14
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/upgrade/

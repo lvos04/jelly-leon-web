@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 import urllib.error
 from pathlib import Path
 
@@ -29,7 +30,7 @@ SHA256_13 = {
     CONFORMITEIT: "b5ebba073a8fe8beb715d58e6760feae38e33ad445956d107e64840133dd7924",
     HISTORIE: "634941340afd2d9a55846076ab468ea4aacddb32dd8be6a7b92dd113661d39a4",
 }
-SIBLING_SOURCE = REPO_ROOT.parent / "ai-server-manager"
+SIBLING_SOURCE = Path(os.environ.get("JLW_CONTRACTBRON", REPO_ROOT.parent / "ai-server-manager"))
 
 
 def pins_for(texts: dict[str, bytes]) -> dict[str, str]:

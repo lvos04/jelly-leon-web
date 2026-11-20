@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Controleert de GitHub-workflows van de webfork (ADR-0007).
+"""Controleert de GitHub- en Forgejo-workflows van de webfork (ADR-0007).
 
 1. **Upstream-workflows** (alles in .github/workflows buiten de fork-eigen paden): elk gebruik van een geheim van
    upstream (`JF_BOT_TOKEN`, `CLOUDFLARE_*`, … — alles behalve `GITHUB_TOKEN`) moet achter een repository-guard
@@ -156,13 +156,13 @@ def _upstream_secrets(value: object) -> set[str]:
     return {name for name in SECRET_RE.findall(_text(value)) if name not in ALLOWED_SECRETS}
 
 
-def load_workflows(repo: Path) -> dict[str, WorkflowInfo]:
-    directory = repo / WORKFLOW_DIR
+def load_workflows(repo: Path, workflow_dir: str = WORKFLOW_DIR) -> dict[str, WorkflowInfo]:
+    directory = repo / workflow_dir
     if not directory.is_dir():
-        raise ToolError(f"{WORKFLOW_DIR} ontbreekt", exit_code=3)
+        raise ToolError(f"{workflow_dir} ontbreekt", exit_code=3)
     result: dict[str, WorkflowInfo] = {}
     for path in sorted(list(directory.glob("*.yml")) + list(directory.glob("*.yaml"))):
-        rel = f"{WORKFLOW_DIR}/{path.name}"
+        rel = f"{workflow_dir}/{path.name}"
         data = _load_yaml(path.read_text(encoding="utf-8"), rel)
         info = WorkflowInfo(path=rel, triggers=_triggers(data), data=data)
         info.secrets = _upstream_secrets(data.get("jobs"))
@@ -278,7 +278,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         fork_paths = load_fork_paths(repo)
         workflows = load_workflows(repo)
+        forgejo = load_workflows(repo, ".forgejo/workflows")
         errors = check_upstream(repo, workflows, fork_paths) + check_own(repo, workflows, fork_paths)
+        errors += check_own(repo, forgejo, fork_paths)
     except ToolError as exc:
         print(f"FOUT: {exc}", file=sys.stderr)
         return exc.exit_code
@@ -290,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {line}", file=sys.stderr)
         return 1
     own = sum(1 for i in workflows.values() if is_fork_path(i.path, fork_paths))
-    print(f"Workflows in orde: {len(workflows) - own} upstream (geheimen bewaakt), {own} eigen (vastgezet).")
+    print(f"Workflows in orde: {len(workflows) - own} upstream (geheimen bewaakt), {own} eigen op GitHub en {len(forgejo)} op Forgejo (vastgezet).")
     return 0
 
 
