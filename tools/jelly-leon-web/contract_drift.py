@@ -39,12 +39,12 @@ from jlw_common import DEFAULT_REPO_ROOT  # noqa: E402
 
 BRON_REPO = "lvos04/ai-server-manager"
 #: Commit van ai-server-manager waaruit de kopieën komen: contracts 1.3 met de review-correcties RV1–RV13 (ADR-0028
-#: daar) en de aanvulling C-12 (ADR-0031 daar; blijft 1.3). De 1.2-historie is op deze commit ongewijzigd.
-BRON_COMMIT = "e88a290c9ad5fef4acf498d05ad3414395a4fcb5"
+#: daar) en de aanvullingen C-12 en M1/M3 (ADR-0031 en ADR-0032; blijft 1.3). De 1.2-historie is op deze commit ongewijzigd.
+BRON_COMMIT = "bc1746e88e7b742fa8dae270ef94c34cbbc3fc4a"
 BRON_BRANCH = "ccr-c133d7a0-kuz1cv"
 #: Pad (gelijk in bron en kopie) → sha256 van de bron op BRON_COMMIT.
 KOPIEEN: dict[str, str] = {
-    "docs/platform-v2/PLATFORM_CONTRACTEN.md": "4712dd62c837c2f2594fa4152a925464f6f7481e898473660f09607cc113c511",
+    "docs/platform-v2/PLATFORM_CONTRACTEN.md": "e3a8f6cdd11e6460708fdfae5fd6c44da05f62a8670bfebce951824d6aa46c0a",
     "docs/platform-v2/CONTRACT_1.3_CONFORMITEIT.md": "b5ebba073a8fe8beb715d58e6760feae38e33ad445956d107e64840133dd7924",
     # Historie (C1.3-ALG-01: "mag als historie blijven staan"); byte-gelijk aan dezelfde bron-commit.
     "docs/platform-v2/CONTRACT_1.2_CONFORMITEIT.md": "634941340afd2d9a55846076ab468ea4aacddb32dd8be6a7b92dd113661d39a4",
