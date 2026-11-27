@@ -1,0 +1,11 @@
+.jl-stall-label {
+    position: fixed;
+    z-index: 10000;
+    bottom: 8rem;
+    inset-inline-start: 1.5em;
+    padding: 0.4em 0.8em;
+    border-radius: 0.25em;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+}

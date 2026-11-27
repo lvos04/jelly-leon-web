@@ -106,3 +106,21 @@ nog **geen** haak geplaatst: geen upstream-bestand importeert de module, dus zij
 
 Deze werknamen krijgen pas een JLW-nummer als de haak echt bestaat; tot dan blijft het register hierboven de enige
 bron van waarheid en faalt CI op elke andere afwijking.
+
+### Spike F5-S2 (d) — stilstand en label bij Direct Play (S-G2-36)
+
+**Uitkomst voorwaardelijk.** Vanaf `playbackstart` kan de webclient een stilgevallen lokale
+Direct Play-video herkennen zonder extra upstream-haak. Na acht seconden op dezelfde afspeelpositie
+verschijnt **Direct Play onderbroken** als de videobediening open is. Een gewone pauze onderbreekt
+de meting. Hervatten, voortgang en terugspoelen geven de speler opnieuw acht seconden.
+
+De proefmodule `src/jelly-leon/deviceProfile/stallObserver.ts` leest bij het verstrijken van de timer
+opnieuw de positie, pauzestand en afspeelmethode. Zo werkt de detectie ook als `timeupdate` uitblijft.
+Modern en Legacy gebruiken dezelfde videocontroller. Het event `SHOW_VIDEO_OSD` op `document` toont
+of verbergt het label op `document.body`. Stoppen, een spelerwissel, een fout of afmelden ruimt de
+meting op. Alleen de zelfstandige proef `stallObserver.test.ts` laadt de module.
+
+De meetgrens ligt bij `playbackstart`. In het HTML-videopad van v12.4 verstuurt `playbackmanager.js`
+dit event nadat de belofte van `player.play()` is afgehandeld. Zolang die eerste aanroep wacht, geven
+deze events geen starttijd voor de acht seconden. Herstel en het activeren van de webplugin horen bij
+golf 4. NIET GEVALIDEERD (hardware): echte browsers op tv's.
