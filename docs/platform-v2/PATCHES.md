@@ -34,6 +34,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0001 | Repository-guard op upstream-workflow `workflow_run.yml` | workflow-guard (veiligheid) | actief |
 | JLW-0002 | Zichtbare naam "Jelly Leon" (titel, PWA-manifest, standaardpaginatitel) | merk (alleen zichtbare naam) | actief |
 | JLW-0003 | Bronverwijzingen naar Forgejo | documentatie en pakketmetadata | actief |
+| JLW-0004 | CLAUDE.md met repo-specifieke kennis | documentatie (geen code) | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -124,3 +125,14 @@ De meetgrens ligt bij `playbackstart`. In het HTML-videopad van v12.4 verstuurt 
 dit event nadat de belofte van `player.play()` is afgehandeld. Zolang die eerste aanroep wacht, geven
 deze events geen starttijd voor de acht seconden. Herstel en het activeren van de webplugin horen bij
 golf 4. NIET GEVALIDEERD (hardware): echte browsers op tv's.
+
+## JLW-0004 — CLAUDE.md met repo-specifieke kennis
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Doel | Werkwijze- en kennisbestand voor Claude Code-sessies in deze repo. Het is documentatie zonder codegedrag. |
+| Bestanden | `CLAUDE.md` |
+| Waarom geen plugin/configuratie | Claude Code leest dit bestand alleen vanuit de root van de repository. |
+| Upstream-PR-kans | Geen. Het bestand hoort bij de fork. |
+| Test | `tools/jelly-leon-web/patch_register_check.py` controleert dat het bestand geregistreerd is en afwijkt van de upstream-basis. |
