@@ -46,11 +46,13 @@ export type JlHookEntry = readonly [string, JlHookLoader];
 export type JlHookTable = readonly JlHookEntry[];
 
 /**
- * De tabel met handlers. In deze stap leeg: er is nog geen haak geplaatst. Een handler komt hier pas bij samen met
- * de haak in het upstream-bestand (eigen regel `JLW-NNNN` in het patchregister), bijvoorbeeld
- * `['syncplay.menu', () => import('../features/<functie>/menu')]`.
+ * De tabel met handlers. Een handler komt hier alleen bij samen met de haak in het upstream-bestand (eigen regel
+ * `JLW-NNNN` in het patchregister).
  */
-export const JL_HOOK_HANDLERS: JlHookTable = [];
+export const JL_HOOK_HANDLERS: JlHookTable = [
+    // JLW-0004 (H-HOME): src/components/homesections/homesections.js, loadSections
+    [ 'home.sections', () => import('../recommendations/homeRow') ]
+];
 
 const LOG_PREFIX = '[Jelly Leon] haak';
 

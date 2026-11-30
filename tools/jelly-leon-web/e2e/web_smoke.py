@@ -46,6 +46,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -71,6 +72,12 @@ FILMS_PATH = "/media/films"
 TRACK_NAME = "Sinus 440 Hz"
 VIEWPORTS = ((360, 780), (390, 844), (768, 1024), (1440, 900))
 CLIENT = {"Client": "Jelly Leon Web Smoketest", "Device": "CI", "DeviceId": "jlw-web-smoke", "Version": "0.1.0"}
+# Startschermrij "Aanbevolen voor jou" (JLW-0004, B03-036): eigen sectie naast de tien upstream-secties.
+REC_ROW = ".jlRecommendations"
+REC_TITLE = "Aanbevolen voor jou"
+HOME_SECTIONS = 10
+# Ruim boven de time-out van 3 s van de rij: daarna staat de eindtoestand van de rij vast.
+REC_SETTLE_MS = 5000
 
 
 def utc_now() -> str:
@@ -136,14 +143,17 @@ class Api:
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def request(self, method: str, path: str, token: str | None = None, body: object | None = None,
-                device_id: str = CLIENT["DeviceId"]) -> tuple[int, bytes]:
+                device_id: str = CLIENT["DeviceId"], headers: dict[str, str] | None = None) -> tuple[int, bytes]:
+        """De antwoordheaders van de laatste aanroep staan daarna in `last_headers` (kleine letters)."""
         data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(self.base_url + path, data=data, method=method)
+        req = urllib.request.Request(self.base_url + path, data=data, method=method, headers=headers or {})
         req.add_header("Authorization", auth_value(token, device_id))
+        self.last_headers: dict[str, str] = {}
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
             with self.opener.open(req, timeout=self.timeout) as resp:
+                self.last_headers = {k.lower(): v for k, v in resp.headers.items()}
                 return resp.status, resp.read()
         except urllib.error.HTTPError as exc:
             return exc.code, exc.read()
@@ -358,7 +368,53 @@ def api_phase(api: Api, args: argparse.Namespace, report: Report, creds: dict) -
     report.add("zonder token geweigerd", status == 401, f"GET /Users/<id> zonder token → HTTP {status} (verwacht 401)")
     if server_major(info.get("Version")) >= 12:
         legacy_auth_phase(api, report, token, admin_id)
+    if getattr(args, "recommendations", None) == "rij":
+        enable_recommendations(api, report, token)
     return {"token": token, "admin_id": admin_id, "server_id": server_id, "item_id": item_id, "kid_id": kid_id}
+
+
+def enable_recommendations(api: Api, report: Report, token: str) -> None:
+    """Zet de module Recommendations van de Jelly Leon-plugin aan (alleen met --aanbevelingen rij)."""
+    status, raw = api.request("GET", "/media/v1/modules", token=token)
+    etag = api.last_headers.get("etag")
+    put = 0
+    if status == 200 and etag:
+        put, raw = api.request("PUT", "/media/v1/modules/recommendations", token=token, body={"enabled": True},
+                             headers={"If-Match": etag, "Idempotency-Key": str(uuid.uuid4())})
+    report.add("module Recommendations aan (Jelly Leon-plugin)", put == 200,
+               f"GET /media/v1/modules HTTP {status}, PUT /media/v1/modules/recommendations HTTP {put}"
+               + ("" if put == 200 else f", foutcode {error_code(raw)!r}"))
+
+
+def error_code(raw: bytes) -> str | None:
+    """Het veld `code` (en `details.reason`) uit een foutantwoord van de plugin; nooit de volledige body (geen geheimen)."""
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    reason = body.get("details", {}).get("reason") if isinstance(body.get("details"), dict) else None
+    return f"{body.get('code')}/{reason}" if reason else body.get("code")
+
+
+def recommendations_check(page, expect_row: bool) -> tuple[bool, str]:
+    """Startscherm na de time-out van de rij: tien upstream-secties en de eigen rij alleen als die verwacht is.
+
+    Zonder aanbevelingsmodule (stock-server, module uit) geeft /media/v1/recommendations/home 404: dan staat er geen
+    eigen sectie en is de sectielijst gelijk aan stock (B03-036, negatief b)."""
+    page.wait_for_timeout(REC_SETTLE_MS)
+    # Tel de vakken .section0..9 van loadSections: sommige secties (bibliotheekknoppen, recent toegevoegd) halen
+    # verticalSection van hun vak af, dus die klasse telt niet betrouwbaar.
+    upstream = page.locator(", ".join(
+        f"#indexPage .homeSectionsContainer > .section{i}" for i in range(HOME_SECTIONS))).count()
+    rows = page.locator(f"#indexPage {REC_ROW}")
+    heading = rows.locator("h2")
+    title = heading.first.inner_text() if heading.count() else ""
+    detail = f"upstream-secties {upstream} (verwacht {HOME_SECTIONS}), eigen rij {rows.count()}, kop {title!r}"
+    if expect_row:
+        return upstream == HOME_SECTIONS and rows.count() == 1 and title == REC_TITLE, detail
+    return upstream == HOME_SECTIONS and rows.count() == 0, detail
 
 
 def legacy_auth_phase(api: Api, report: Report, token: str, admin_id: str) -> None:
@@ -605,6 +661,12 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
             storage_keys = page.evaluate("() => Object.keys(window.localStorage)")
             ok, detail = web_identity_check(api, ids, args.expected_version, storage_keys)
             report.add(f"{tag} technische identiteit webclient ongewijzigd ('{WEB_CLIENT_NAME}')", ok, detail)
+            # Alleen in deze smoketest (--aanbevelingen); de upgradeproef heeft de optie niet en slaat dit over.
+            expected = getattr(args, "recommendations", None)
+            if expected is not None:
+                ok, detail = recommendations_check(page, expected == "rij")
+                report.add(f"{tag} startschermrij aanbevelingen "
+                           f"{'zichtbaar' if expected == 'rij' else 'afwezig, secties als stock'}", ok, detail)
             shot(page, out, f"{prefix}-1440-startscherm", args.screenshots)
             state = context.storage_state()
 
@@ -693,6 +755,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--houd-server", dest="keep", action="store_true", help="container na afloop laten staan")
     parser.add_argument("--zonder-herstart", dest="skip_restart", action="store_true",
                         help="herstart-/terugzetcontroles overslaan (sneller; niet in CI)")
+    parser.add_argument("--aanbevelingen", dest="recommendations", choices=("afwezig", "rij"), default="afwezig",
+                        help="afwezig: server zonder aanbevelingsmodule (stock-image), geen eigen rij; "
+                             "rij: Jelly Leon-image, module aanzetten en de rij verwachten (alleen modus fork)")
     parser.add_argument("--layouts", default="modern,legacy",
                         help="browserdeel per layout, kommagescheiden (modern = 12.x-standaard, legacy = desktop-legacy)")
     return parser

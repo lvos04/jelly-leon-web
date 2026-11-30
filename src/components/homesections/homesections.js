@@ -4,6 +4,7 @@ import { getUserViewsQuery } from 'hooks/api/useUserViews';
 import globalize from 'lib/globalize';
 import ServerConnections from 'lib/jellyfin-apiclient/ServerConnections';
 import Dashboard from 'utils/dashboard';
+import { jlHook } from 'jelly-leon/hooks';
 import { queryClient } from 'utils/query/queryClient';
 
 import { loadRecordings } from './sections/activeRecordings';
@@ -73,6 +74,7 @@ export function loadSections(elem, apiClient, user, userSettings) {
 
                 elem.innerHTML = html;
                 elem.classList.add('homeSectionsContainer');
+                void jlHook('home.sections', { elem, apiClient, user, userSettings });
 
                 const promises = getAllSectionsToShow(userSettings)
                     .map((section, index) => (

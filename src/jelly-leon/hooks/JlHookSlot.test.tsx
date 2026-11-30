@@ -118,7 +118,7 @@ describe('Jelly Leon: render-slot (JlHookSlot)', () => {
         expect(warn).not.toHaveBeenCalled();
     });
 
-    it('should render nothing with the real (empty) table', async () => {
+    it('should render nothing for an unknown name with the real table', async () => {
         await render(<Omgeving><JlHookSlot name='syncplay.menu' ctx={{ gebruiker: GEHEIM }} /></Omgeving>);
 
         expect(container.textContent).toBe('upstream voorupstream na');

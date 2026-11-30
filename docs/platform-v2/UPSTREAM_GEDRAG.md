@@ -12,7 +12,7 @@ de sync niet overgenomen (EX48, JLT-67). Een `UG-WEB-<n>`-verwijzing in de docum
 controle ook falen. Het gedrag zelf in een browser (layouts, identiteit, legacy-authenticatie) bewaakt de
 web-client-smoketest (`tools/jelly-leon-web/e2e/web_smoke.py`).
 
-Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Nog geen enkele haak is gebouwd (P4-0); de regels leggen de
+Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). H-HOME is als enige haak gebouwd (JLW-0004, UG-WEB-7); de regels leggen de
 haakpunten van [`PATCHES.md`](PATCHES.md) ("Geplande haken op de 12.x-basis") en het gedrag van de smoketest vast.
 
 | ID | Haak / gedrag | Bestand | Anker | Gebruikt door | Test |

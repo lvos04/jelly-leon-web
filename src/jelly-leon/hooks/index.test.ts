@@ -46,8 +46,8 @@ function regel(naam: string, reden: string) {
 
 describe('Jelly Leon: haakmodule (jlHook)', () => {
     describe('Tabel', () => {
-        it('should have an empty handler table (no hook is placed yet)', () => {
-            expect(JL_HOOK_HANDLERS).toEqual([]);
+        it('should only list the placed hooks in the handler table (JLW-0004 home.sections)', () => {
+            expect(JL_HOOK_HANDLERS.map(([ naam ]) => naam)).toEqual([ 'home.sections' ]);
         });
 
         it('should have unique hook names in the handler table (the list form does not stop a duplicate)', () => {
@@ -57,7 +57,7 @@ describe('Jelly Leon: haakmodule (jlHook)', () => {
             expect(new Set(namen).size).toBe(namen.length);
         });
 
-        it('should return without exception for any name with the real (empty) table', async () => {
+        it('should return without exception for an unknown name with the real table', async () => {
             const warn = stilConsole();
 
             await expect(jlHook('syncplay.menu', { gebruiker: GEHEIM })).resolves.toBeUndefined();
