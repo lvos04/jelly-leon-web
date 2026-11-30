@@ -19,3 +19,4 @@ Status: `Voorgesteld` → `Aanvaard` → (`Vervangen door ADR-xxxx`).
 | [ADR-0010](ADR-0010-contract-1-2.md) | Platformcontract 1.2: byte-gelijke kopie met drifttest, strenge bewijsregels (§11), JW1–JW3 | Aanvaard |
 | [ADR-0011](ADR-0011-upgrade-12x-webclient.md) | Webclient naar jellyfin-web 12.x (P4-0): herbasis v12.4, Node 24, guard JLW-0001, zichtbare naam JLW-0002, layouts, haakpunten (UG-WEB) | Aanvaard |
 | [ADR-0012](ADR-0012-contract-1-3.md) | Platformcontract 1.3: kopie + drifttest-pin (C1.3-JLW-01), bewijsregels §11 van 1.3 (C1.3-JLW-02), wat niet van toepassing is | Aanvaard |
+| [ADR-0013](ADR-0013-spike-f5-s2-d-direct-play-stilstand.md) | Spike F5-S2 (d): stilstand en label bij Direct Play; uitkomst voorwaardelijk | Aanvaard (voorwaardelijk) |
