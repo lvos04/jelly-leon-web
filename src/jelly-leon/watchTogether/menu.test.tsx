@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import toast from 'components/toast/toast';
 
-import SyncPlayMenuSlot from 'plugins/jellyLeon/watchTogether/menu';
+import SyncPlayMenuSlot, { resetUnreachableToast } from 'plugins/jellyLeon/watchTogether/menu';
 import { WT_STRINGS } from 'plugins/jellyLeon/watchTogether/strings';
 
 vi.mock('components/toast/toast', () => ({ default: vi.fn() }));
@@ -45,6 +45,7 @@ describe('Jelly Leon Watch Together: menu-items (W1) en deelnemers (W4)', () => 
         document.body.appendChild(container);
         root = createRoot(container);
         vi.mocked(toast).mockReset();
+        resetUnreachableToast();
     });
 
     afterEach(() => {
@@ -82,6 +83,14 @@ describe('Jelly Leon Watch Together: menu-items (W1) en deelnemers (W4)', () => 
 
         expect(container.textContent).toBe('');
         expect(toast).toHaveBeenCalledWith(WT_STRINGS.unreachable);
+    });
+
+    it('should show the unreachable toast at most once per interval when the menu opens again', async () => {
+        await show(fakeApi(() => status(500)));
+        await show(fakeApi(() => status(503)), { open: false });
+        await show(fakeApi(() => status(503)));
+
+        expect(toast).toHaveBeenCalledTimes(1);
     });
 
     it('should not call the server outside a group or while the menu is closed', async () => {

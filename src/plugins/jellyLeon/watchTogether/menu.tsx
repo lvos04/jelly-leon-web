@@ -37,6 +37,22 @@ interface MenuContext {
     apiClient?: ApiClient | null;
 }
 
+/** Kleinste afstand tussen twee meldingen "niet bereikbaar", zodat elk openen van het menu niet opnieuw meldt. */
+export const UNREACHABLE_TOAST_INTERVAL_MS = 5 * 60_000;
+let lastUnreachableToastAt = -Infinity;
+
+function toastUnreachable(): void {
+    const now = Date.now();
+    if (now - lastUnreachableToastAt < UNREACHABLE_TOAST_INTERVAL_MS) return;
+    lastUnreachableToastAt = now;
+    toast(WT_STRINGS.unreachable);
+}
+
+/** Alleen voor proeven: zet de begrenzing van de melding terug. */
+export function resetUnreachableToast(): void {
+    lastUnreachableToastAt = -Infinity;
+}
+
 type MenuState = { kind: 'loading' } | { kind: 'hidden' } | { kind: 'on', capabilities: WatchCapabilities };
 
 function Unknown() {
@@ -155,7 +171,7 @@ function WatchTogetherMenuItems({ ctx }: Readonly<{ ctx: MenuContext }>) {
                 setState({ kind: 'on', capabilities: result.capabilities });
             } else {
                 setState({ kind: 'hidden' });
-                if (result.kind === 'unknown') toast(WT_STRINGS.unreachable);
+                if (result.kind === 'unknown') toastUnreachable();
             }
         }, () => {
             if (active) setState({ kind: 'hidden' });
@@ -208,7 +224,7 @@ class WatchTogetherBoundary extends Component<{ ctx: MenuContext }, { failed: bo
 
     componentDidCatch() {
         try {
-            toast(WT_STRINGS.unreachable);
+            toastUnreachable();
         } catch {
             // De toast mag het menu ook niet breken.
         }

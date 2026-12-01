@@ -15,8 +15,8 @@ import type { ApiClient } from 'jellyfin-apiclient';
 
 import Events from 'utils/events';
 
-import { getCapabilities, postTelemetry, uuid4, type ModuleState } from './api';
-import { applySeed, revertSeed, seedLabel, storageKey } from './seed';
+import { getCapabilities, httpStatus, postTelemetry, uuid4, type ModuleState } from './api';
+import { applySeed, releaseSeed, revertSeed, seedLabel, storageKey } from './seed';
 import { WT_STRINGS } from './strings';
 import { playerLabel, TelemetryWindowCollector, WINDOW_MS } from './telemetry';
 
@@ -58,6 +58,8 @@ export class WatchTogetherController {
     private timer: unknown = null;
     private lastToastAt = -Infinity;
     private refreshing: Promise<void> | null = null;
+    /** Waar tijdens de eigen `settings-update`; elke andere komt van de upstream-editor (de gebruiker sloeg op). */
+    private ownSettingsUpdate = false;
 
     constructor(deps: ControllerDeps) {
         this.deps = {
@@ -80,6 +82,9 @@ export class WatchTogetherController {
             if (enabled === true) void this.refresh();
             else this.collector.flush({ now: this.deps.now(), groupId: '', player: 'onbekend', seed: 'none', uuid: '' });
             this.updateTimer();
+        }));
+        Events.on(manager, 'settings-update', () => this.guard('settings-update', () => {
+            if (!this.ownSettingsUpdate) releaseSeed();
         }));
         Events.on(manager, 'playerchange', () => this.guard('playerchange', () => this.bindWrapper()));
         this.bindWrapper();
@@ -110,7 +115,12 @@ export class WatchTogetherController {
         }
         if (changed && this.boundManager) {
             // De upstream-kern leest zijn voorkeuren opnieuw (PlaybackCore: Events.on(manager, 'settings-update')).
-            Events.trigger(this.boundManager, 'settings-update');
+            this.ownSettingsUpdate = true;
+            try {
+                Events.trigger(this.boundManager, 'settings-update');
+            } finally {
+                this.ownSettingsUpdate = false;
+            }
         }
         this.updateTimer();
     }
@@ -149,8 +159,11 @@ export class WatchTogetherController {
             uuid: uuid4()
         });
         if (window) {
-            postTelemetry(apiClient, window).catch(() => {
-                // Telemetrie is best effort: een fout (ook 404 buiten de groep of 429) verandert niets aan het afspelen.
+            postTelemetry(apiClient, window).catch((error: unknown) => {
+                // Best effort: een fout verandert niets aan het afspelen. Bij 404/501 (module mogelijk uitgezet) de
+                // capabilities opnieuw lezen; is de module uit, dan stopt de timer en gaat het zaad terug.
+                const code = httpStatus(error);
+                if (code === 404 || code === 501) void this.refresh();
             });
         }
     }

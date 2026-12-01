@@ -152,6 +152,47 @@ describe('Jelly Leon Watch Together: capabilities sturen het zaad', () => {
         expect({ ...localStorage }).toEqual(before);
     });
 
+    /** Zoals upstream `SettingsEditor.saveToAppSettings`: alle velden met de getoonde waarden, dan `settings-update`. */
+    function saveInEditor(manager: object, values: Record<string, string> = SEED_VALUES) {
+        for (const [ name, value ] of Object.entries(values)) localStorage.setItem(storageKey(name as keyof typeof SEED_VALUES), value);
+        Events.trigger(manager, 'settings-update');
+    }
+
+    it('(a) should keep values saved in the SyncPlay editor (equal to the seed) when the seed is reverted', async () => {
+        const t = setup(fakeApi(() => caps()));
+        await t.controller.refresh();
+        saveInEditor(t.manager);
+
+        const t2 = setup(fakeApi(() => status(404)), t.manager);
+        await t2.controller.refresh();
+
+        for (const [ name, value ] of Object.entries(SEED_VALUES)) {
+            expect(localStorage.getItem(storageKey(name as keyof typeof SEED_VALUES))).toBe(value);
+        }
+        expect(localStorage.getItem(MARKER_KEY)).toBeNull();
+    });
+
+    it('(a) should keep values saved in the SyncPlay editor when a new seed version arrives', async () => {
+        const t = setup(fakeApi(() => caps()));
+        await t.controller.refresh();
+        saveInEditor(t.manager, { ...SEED_VALUES, minDelaySkipToSync: '1000' });
+        // Zelfde situatie als een oudere zaadversie met minDelaySkipToSync 1000 die de gebruiker bewust opsloeg.
+        expect(localStorage.getItem(MARKER_KEY)).toBeNull();
+
+        await t.controller.refresh();
+
+        expect(localStorage.getItem(storageKey('minDelaySkipToSync'))).toBe('1000');
+        expect(localStorage.getItem(MARKER_KEY)).toBeNull();
+    });
+
+    it('should keep ownership after its own settings-update', async () => {
+        const t = setup(fakeApi(() => caps()));
+        await t.controller.refresh();
+
+        expect(t.settingsUpdate).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem(MARKER_KEY)).not.toBeNull();
+    });
+
     it('should not call the server without a signed-in session', async () => {
         const api = fakeApi(() => caps());
         api.accessToken = () => '';
@@ -242,6 +283,22 @@ describe('Jelly Leon Watch Together: telemetrie (E10)', () => {
 
         expect(() => t.timers[0]()).not.toThrow();
         await Promise.resolve();
+    });
+
+    it.each([ 404, 501 ])('should re-read the capabilities when telemetry answers %i and stop once the module is off', async code => {
+        let module: () => Promise<unknown> = () => caps();
+        const api = fakeApi(() => module(), () => status(code));
+        const t = setup(api);
+        await t.controller.refresh();
+        module = () => status(code);
+        Events.trigger(t.manager, 'playback-diff', [ 5 ]);
+
+        t.timers[0]();
+        await t.controller.refresh(); // wacht op de verversing die de fout startte
+
+        expect(api.requests.filter(r => r.url.endsWith('/capabilities'))).toHaveLength(2);
+        expect(t.controller.state).toEqual({ kind: 'off' });
+        expect(t.timers).toHaveLength(0);
     });
 
     it('should clamp to the server limits and compute nearest-rank percentiles', () => {

@@ -10,6 +10,8 @@
  * dan heeft de gebruiker hem gezet: dan verdwijnt hij uit de markeersleutel en raakt de plugin hem nooit meer aan.
  * Terugdraaien (SyncSeed uit, module uit, capabilities 404/501) verwijdert alleen de waarden die nog van ons zijn.
  * Is de markeersleutel onleesbaar, dan telt elke bestaande sleutel als van de gebruiker (nooit overschrijven).
+ * Slaat de gebruiker de SyncPlay-instellingen op (upstream-editor, event `settings-update`), dan laat de plugin alles los
+ * ({@link releaseSeed}), ook waarden die toevallig gelijk zijn aan het zaad.
  */
 
 /** Versie van het zaad; een nieuwe versie werkt alleen nog ongewijzigde gezaaide waarden bij. */
@@ -136,6 +138,19 @@ export function revertSeed(): boolean {
     }
     localStorage.removeItem(MARKER_KEY);
     return Object.keys(owned).length > 0;
+}
+
+/**
+ * Laat het eigendom van alle gezaaide waarden los: de gebruiker heeft ze opgeslagen in de upstream-SyncPlay-editor
+ * (ook als ze gelijk zijn aan het zaad). Daarna raakt de plugin deze sleutels nooit meer aan, ook niet bij terugdraaien
+ * of een nieuwe zaadversie.
+ */
+export function releaseSeed(): void {
+    try {
+        localStorage.removeItem(MARKER_KEY);
+    } catch {
+        // Onbruikbare opslag: er valt niets los te laten.
+    }
 }
 
 /** Voor de telemetrie (E10 `settings_seed`): wie bepaalt de waarden op dit apparaat. */
