@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PlaybackCore from 'plugins/syncPlay/core/PlaybackCore';
 
-import { applySeed, storageKey } from './seed';
+import { applySeed, storageKey } from 'plugins/jellyLeon/watchTogether/seed';
 
 /**
  * (e) De echte upstream-`PlaybackCore.syncPlaybackTime` met de gezaaide waarden: de afspeelsnelheid komt nooit boven

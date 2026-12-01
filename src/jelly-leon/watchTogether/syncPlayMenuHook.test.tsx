@@ -4,11 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SyncPlayMenu from 'apps/modern/components/AppToolbar/menus/SyncPlayMenu';
 
-import menuSlot from './menu';
+import menuSlot from 'plugins/jellyLeon/watchTogether/menu';
 
 // Haak JLW-0006 in het upstream-bestand SyncPlayMenu.tsx: de upstream-afhankelijkheden zijn dubbels, de haakmodule
 // (src/jelly-leon/hooks, JlHookSlot) is echt. Het fork-onderdeel is een dubbel, zodat de proef een fout kan forceren.
-vi.mock('./menu', () => ({ default: vi.fn(() => null) }));
+vi.mock('plugins/jellyLeon/watchTogether/menu', () => ({ default: vi.fn(() => null) }));
 vi.mock('lib/globalize', () => ({ default: { translate: (key: string) => key } }));
 vi.mock('hooks/useApi', () => ({
     useApi: () => ({

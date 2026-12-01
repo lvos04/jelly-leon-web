@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Events from 'utils/events';
 
-import { LAG_TOAST_INTERVAL_MS, WatchTogetherController } from './controller';
-import { MARKER_KEY, SEED_VALUES, storageKey } from './seed';
-import { WT_STRINGS } from './strings';
-import { percentile, TelemetryWindowCollector, WINDOW_MS } from './telemetry';
+import { LAG_TOAST_INTERVAL_MS, WatchTogetherController } from 'plugins/jellyLeon/watchTogether/controller';
+import { MARKER_KEY, SEED_VALUES, storageKey } from 'plugins/jellyLeon/watchTogether/seed';
+import { WT_STRINGS } from 'plugins/jellyLeon/watchTogether/strings';
+import { percentile, TelemetryWindowCollector, WINDOW_MS } from 'plugins/jellyLeon/watchTogether/telemetry';
 
 const GROUP = '11111111-1111-4111-8111-111111111111';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;

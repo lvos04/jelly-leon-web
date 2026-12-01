@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import toast from 'components/toast/toast';
 
-import SyncPlayMenuSlot from './menu';
-import { WT_STRINGS } from './strings';
+import SyncPlayMenuSlot from 'plugins/jellyLeon/watchTogether/menu';
+import { WT_STRINGS } from 'plugins/jellyLeon/watchTogether/strings';
 
 vi.mock('components/toast/toast', () => ({ default: vi.fn() }));
 

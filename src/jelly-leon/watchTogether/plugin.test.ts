@@ -4,7 +4,7 @@ import { pluginManager } from 'components/pluginManager';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import Events from 'utils/events';
 
-import JellyLeonWatchTogetherPlugin, { controller } from './plugin';
+import JellyLeonWatchTogetherPlugin, { controller } from 'plugins/jellyLeon/watchTogether/plugin';
 
 vi.mock('components/pluginManager', () => ({ pluginManager: { firstOfType: vi.fn() } }));
 vi.mock('lib/jellyfin-apiclient', () => ({ ServerConnections: { currentApiClient: vi.fn() } }));

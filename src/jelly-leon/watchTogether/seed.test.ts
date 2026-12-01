@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { applySeed, MARKER_KEY, readMarker, revertSeed, SEED_SETTINGS, SEED_VALUES, SEED_VERSION, seedLabel, storageKey } from './seed';
+import { applySeed, MARKER_KEY, readMarker, revertSeed, SEED_SETTINGS, SEED_VALUES, SEED_VERSION, seedLabel, storageKey } from 'plugins/jellyLeon/watchTogether/seed';
 
 /** Alle sleutels van de upstream-SyncPlay-instellingen (prefix `syncPlay-`, Settings.js) in localStorage. */
 function syncPlayKeys(): Record<string, string> {
