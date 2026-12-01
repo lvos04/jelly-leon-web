@@ -47,3 +47,16 @@ volledige `npm ci`. Via `.lokaal/stackslot nice -n 10 <cmd>`. De forktools en li
 - `upstream-sync.yml` loopt wekelijks en merget upstream-tags in `sync/<tag>`; geen handmatige merges op de hoofdbranch.
 - Kijkgegevens van gebruikers moeten de upgrade overleven (upgradeproef); wijzig die proef niet om hem groen te krijgen.
 - Alles alleen met simulators gevalideerd.
+
+## CI-belasting (sinds 2026-11-30)
+
+- `jelly-leon-web-ci.yml` heeft geen padfilter (de forkregels toetsen elk bestand, ook `.md`). Snelle set op elke push
+  naar `ccr-**`: forkregels en kwaliteit (lint, stylelint, build:check, test). Zwaar (productiebuild, smoketest,
+  upgradeproef) alleen bij PR, push naar `main`/`hotfix-*` (en `sync/**`, `release*`), tags en `workflow_dispatch`.
+  Bewaakt door `tools/jelly-leon-web/tests/test_ci_belasting.py`.
+- **Afvinkroute:** definitief afvinken op ccr vereist een groene `workflow_dispatch`-run met de volledige set, of de
+  groene PR: `ci.sh start jelly-leon-web ccr-c133d7a0-kuz1cv jelly-leon-web-ci.yml` en daarna
+  `VOLLEDIG=1 ci.sh wacht jelly-leon-web <getoonde tip-sha>`. Een handmatige run wordt niet geannuleerd. Nooit
+  `cloudflare-pages.yml` of `upstream-sync.yml` daarvoor starten.
+- `[skip ci]` alleen bij commits zonder code- of configwijziging (geen `src/`, `tools/`, workflows, `package*.json`,
+  `docs/platform-v2/EVIDENCE.json`, contractkopie of patchregister).

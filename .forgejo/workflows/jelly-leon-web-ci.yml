@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'hotfix-*'
       - master
       - 'release*'
       - 'ccr-**'
@@ -21,9 +22,11 @@ defaults:
   run:
     shell: bash
 
+# Geen padfilter: de forkregels toetsen elk bestand (patchregister, docs, EVIDENCE.json), ook .md.
+# Nooit annuleren op main, hotfix-*, tags of een handmatige run (de afvinkroute op ccr).
 concurrency:
-  group: jelly-leon-web-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/hotfix-') }}
 
 env:
   # Officiële upstream-server van dezelfde versie als de basis (v12.4), op digest vastgezet (= toolchain.server_image).
@@ -126,6 +129,9 @@ jobs:
   build:
     name: Productiebuild + artefact (in de Node-image op digest)
     needs: forkregels
+    # Zwaar (CI-belasting 2026-11-30): alleen bij PR, handmatig, tags en een push naar main/hotfix-* (en de bestaande
+    # sync/release/master-branches). Op ccr-* draait alleen de snelle set; afvinken via ci.sh start of de PR.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/heads/release') || startsWith(github.ref, 'refs/heads/sync/') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     # Zelfde image als de web-stage van leon/jelly-leon (NODE_IMAGE) = toolchain.node_image in baseline.json.
@@ -207,6 +213,9 @@ jobs:
   web-e2e:
     name: Web-client-smoketest (Chromium + officiële server 12.4, fork en stock, Modern + Legacy, simulator)
     needs: build
+    # Zwaar (CI-belasting 2026-11-30): alleen bij PR, handmatig, tags en een push naar main/hotfix-* (en de bestaande
+    # sync/release/master-branches). Op ccr-* draait alleen de snelle set; afvinken via ci.sh start of de PR.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/heads/release') || startsWith(github.ref, 'refs/heads/sync/') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -257,6 +266,9 @@ jobs:
   upgrade-e2e:
     name: Upgradeproef 10.11.11 → 12.4 met behoud van kijkgegevens (simulator)
     needs: build
+    # Zwaar (CI-belasting 2026-11-30): alleen bij PR, handmatig, tags en een push naar main/hotfix-* (en de bestaande
+    # sync/release/master-branches). Op ccr-* draait alleen de snelle set; afvinken via ci.sh start of de PR.
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/heads/release') || startsWith(github.ref, 'refs/heads/sync/') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
