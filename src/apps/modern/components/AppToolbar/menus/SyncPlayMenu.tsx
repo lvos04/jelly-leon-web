@@ -22,6 +22,7 @@ import { useLeaveSyncPlayGroup } from 'apps/modern/features/syncPlay/hooks/api/u
 import { useSyncPlayGroups } from 'apps/modern/features/syncPlay/hooks/api/useSyncPlayGroups';
 import { useSyncPlay } from 'apps/modern/features/syncPlay/hooks/useSyncPlay';
 import { useApi } from 'hooks/useApi';
+import { JlHookSlot } from 'jelly-leon/hooks/JlHookSlot';
 import globalize from 'lib/globalize';
 
 export const ID = 'app-sync-play-menu';
@@ -238,6 +239,7 @@ const SyncPlayMenu: FC<SyncPlayMenuProps> = ({
             }}
         >
             {menuItems}
+            <JlHookSlot name='syncplay.menu' ctx={{ open, isSyncPlayEnabled, currentGroup, onMenuClose, apiClient: __legacyApiClient__ }} />
         </Menu>
     );
 };

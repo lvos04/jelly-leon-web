@@ -36,6 +36,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0003 | Bronverwijzingen naar Forgejo | documentatie en pakketmetadata | actief |
 | JLW-0004 | Haak H-HOME: startschermrij "Aanbevolen voor jou" | haak (één import en één aanroep) | actief |
 | JLW-0005 | CLAUDE.md met repo-specifieke kennis | documentatie (geen code) | actief |
+| JLW-0006 | Haak H-SYNCPLAY-MENU: extra items in het SyncPlay-menu (Modern) | haak (één import en één aanroep, render-slot) | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -96,6 +97,22 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Test | `src/jelly-leon/recommendations/homesectionsHook.test.ts` (de echte `loadSections` met de echte haakmodule: de handler krijgt de context, het startscherm wacht niet en blijft staan als de handler gooit of afwijst; zonder deze patch faalt de proef). `src/jelly-leon/recommendations/homeRow.test.ts` (alle toestanden van W-1, de foutgrens, het kaartmenu en geen schrijven in browseropslag). Browser: `tools/jelly-leon-web/e2e/web_smoke.py` (zonder aanbevelingsmodule: geen eigen rij en tien upstream-secties; met `--aanbevelingen rij` tegen een Jelly Leon-image: de rij staat er). Ankercontrole UG-WEB-7 in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream `loadSections` of de opbouw `.section<n>` van de secties, dan geeft de herbasis een conflict of faalt UG-WEB-7; de plaatsing (`placeRow` in `homeRow.ts`) volgt de sectievolgorde van `getAllSectionsToShow` en moet dan mee. |
 
+## JLW-0006 — Haak H-SYNCPLAY-MENU: extra items in het SyncPlay-menu (Modern)
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-01 (S-G3-24, golf 3; BG-14 zonder besluit: alleen de weergave Modern) |
+| B03-taak | B03-024 (webdeel, W1 en W4), JLT-01/JLT-02 (deel web) |
+| Doel | Het SyncPlay-menu van de Modern-werkbalk krijgt de eigen Watch Together-items (bouwplan B03 §F1.6.1 W1): nu *Deelnemers en synchronisatie* (W4, `GET /media/v1/watch/groups/{id}/diagnostics`); de andere items van W1 volgen met hun serverfuncties. |
+| Bestanden | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` |
+| Wijziging | 2 regels: `import { JlHookSlot } from 'jelly-leon/hooks/JlHookSlot';` en, direct na `{menuItems}` in `<Menu>`, `<JlHookSlot name='syncplay.menu' ctx={{ open, isSyncPlayEnabled, currentGroup, onMenuClose, apiClient: __legacyApiClient__ }} />`. De handler is `src/plugins/jellyLeon/watchTogether/menu.tsx` (dynamische import via de haakmodule). Legacy (`src/plugins/syncPlay/ui/groupSelectionMenu.js`) blijft ongewijzigd tot besluit BG-14 (WT-B5). |
+| Foutgrens | Twee lagen: de error boundary van `JlHookSlot` (onbekende naam, mislukte import, gooiend onderdeel → niets) en een eigen boundary in `menu.tsx` (fout in de fork-items → niets + één toast "Watch Together is nu niet bereikbaar; samen kijken werkt gewoon door"). De upstream-items blijven altijd staan. Capabilities 404/501 (stock-server, module uit): geen eigen items en geen melding. |
+| Waarom geen plugin/configuratie | Stap 1-3 (server, upstream-plugin, `config.json`): een webplugin via `config.json` bereikt de SyncPlay-kern (plugin-instance, events) maar niet de inhoud van het React-menu; jellyfin-web 12.x kent geen uitbreidingspunt voor menu-items. Het zaad en de telemetrie draaien daarom zonder haak in de webplugin `src/plugins/jellyLeon/watchTogether/plugin.ts`; alleen de menu-items vragen één render-slot in het upstream-menu. |
+| Upstream-PR-kans | Klein: upstream heeft geen haaksysteem voor menu-items. |
+| Test | `src/plugins/jellyLeon/watchTogether/syncPlayMenuHook.test.tsx` (de echte `SyncPlayMenu` met de echte haakmodule: het slot krijgt de menucontext; een gooiend fork-onderdeel laat precies de upstream-items staan; zonder deze patch falen beide proeven). `src/plugins/jellyLeon/watchTogether/menu.test.tsx` (toestanden van W1: laden, 404/501, onbereikbaar, eigen foutgrens; W4 met namen als tekst en "—" voor niet-gemeten velden). Ankercontrole UG-WEB-8 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream de opbouw van `SyncPlayMenu` (de `<Menu>` met `{menuItems}`) of de hook `useSyncPlay`, dan geeft de herbasis een conflict of faalt UG-WEB-8; de context van het slot moet dan mee. |
+
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 
 Herbeoordeeld op v12.4 (2026-11-09). De haakpunten staan met een sync-blokkerende ankercontrole in
@@ -107,7 +124,7 @@ De haakmodule bestaat nu (stap S-G1-60, B03-017 webdeel): `src/jelly-leon/hooks/
 handler opzoeken in een eigen tabel, laden met een dynamische `import()`, aanroepen binnen `try/catch`; een onbekende
 naam, een mislukte import of een fout in de handler laat de aanroeper altijd staan) en
 `src/jelly-leon/hooks/JlHookSlot.tsx` (render-slot met een eigen error boundary). De eerste geplaatste haak is H-HOME
-(JLW-0004, S-G4-20); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
+(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
 regel `JLW-NNNN` in dit register.
 
 | Werknaam (bouwplan §10.11) | P0-planning | Upstream-bestand op v12.4 (haak) | Voor | Herbeoordeling 12.x |
@@ -116,7 +133,7 @@ regel `JLW-NNNN` in dit register.
 | H-ROUTE | "JLW-0002" in `src/apps/stable/routes/asyncRoutes/user.ts` of `SearchResults.tsx` | `src/apps/modern/routes/asyncRoutes/user.ts` én `src/apps/legacy/routes/asyncRoutes/user.ts` (`ASYNC_USER_ROUTES`) | B03-008 scènezoeker, F5 "Dit apparaat" | `apps/stable` heet nu `apps/legacy`, `experimental` heet `modern`; per layout een eigen routelijst, dus één routeregel per layout (of één gedeelde fork-eigen routelijst die beide lijsten aanvult). Zoekresultaten: `src/apps/legacy/features/search/components/SearchResults.tsx` (beide layouts). |
 | H-PLAYBACKINFO | "JLW-0003" in `src/components/playerstats/playerstats.js` | idem, functie `getTranscodingStats` (na het blok `TranscodingInfo.TranscodeReasons`) | B03-004/005, F5 W2 | De uitgecommentarieerde regel `HardwareAccelerationType` uit 10.11 bestaat in v12.4 niet meer (gemeten); de haak komt aan het eind van de sessiestatistieken. |
 | H-HOME | — | `src/components/homesections/homesections.js` (`export function loadSections`) | F2 startschermrij | Gedeeld door beide layouts. Geplaatst als JLW-0004. |
-| H-SYNCPLAY-MENU | — | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` | F1 W1 | Alleen Modern tenzij BG-14. |
+| H-SYNCPLAY-MENU | — | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` | F1 W1 | Alleen Modern tenzij BG-14. Geplaatst als JLW-0006. |
 | H-DEVICEPROFILE | — | `src/components/apphost.js` (`function getDeviceProfile`) | F5 probe/advies | Dekt browserpad en NativeShell. |
 | H-SKIPTEXT | — | `src/components/playback/skipsegment.ts` (`setButtonText`) | F6 knopteksten | — |
 | H-SEGACTION | — | `src/apps/legacy/features/playback/utils/mediaSegmentSettings.ts` (`DEFAULT_ACTIONS`, `getMediaSegmentAction`) | F6 Recap-standaard | Schrijft niets. |

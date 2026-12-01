@@ -51,7 +51,9 @@ export type JlHookTable = readonly JlHookEntry[];
  */
 export const JL_HOOK_HANDLERS: JlHookTable = [
     // JLW-0004 (H-HOME): src/components/homesections/homesections.js, loadSections
-    [ 'home.sections', () => import('../recommendations/homeRow') ]
+    [ 'home.sections', () => import('../recommendations/homeRow') ],
+    // JLW-0006 (H-SYNCPLAY-MENU): src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx, render-slot
+    [ 'syncplay.menu', () => import('../../plugins/jellyLeon/watchTogether/menu') ]
 ];
 
 const LOG_PREFIX = '[Jelly Leon] haak';
