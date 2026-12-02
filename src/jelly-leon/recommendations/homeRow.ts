@@ -18,6 +18,8 @@ import layoutManager from 'components/layoutManager';
 import toast from 'components/toast/toast';
 import { DEFAULT_SECTIONS, HomeSectionType } from 'constants/homeSectionType';
 
+import { loadAnime } from '../library/animeRow';
+
 import {
     deleteFeedback,
     type FeedbackKind,
@@ -402,7 +404,13 @@ export async function loadRecommendations(ctx: HomeSectionsContext): Promise<voi
     }
 }
 
-/** Handler van haak `home.sections`. */
-export default function homeSections(ctx: Readonly<Record<string, unknown>>): Promise<void> {
-    return loadRecommendations(ctx as unknown as HomeSectionsContext);
+/**
+ * Handler van haak `home.sections`: de rij "Aanbevolen voor jou" en de sectie "Anime" (B03-002, `library/animeRow`).
+ * Beide wijzen nooit af en blijven elk in hun eigen sectie, dus een fout in de ene raakt de andere niet.
+ */
+export default async function homeSections(ctx: Readonly<Record<string, unknown>>): Promise<void> {
+    await Promise.all([
+        loadRecommendations(ctx as unknown as HomeSectionsContext),
+        loadAnime(ctx as unknown as Parameters<typeof loadAnime>[0]).catch(() => undefined)
+    ]);
 }

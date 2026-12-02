@@ -6,10 +6,13 @@ import cardBuilder from 'components/cardbuilder/cardBuilder';
 import layoutManager from 'components/layoutManager';
 import toast from 'components/toast/toast';
 
+import { loadAnime } from '../library/animeRow';
 import { httpStatus, REC_TIMEOUT_MS, uuid4, withTimeout } from './api';
 import homeSections, { loadRecommendations, MAX_ROWS, ROOT_CLASS, sectionTypes } from './homeRow';
 import { REC_STRINGS } from './strings';
 
+// De sectie Anime heeft eigen proeven (library/animeRow.test.ts); hier alleen of de handler hem aanroept.
+vi.mock('../library/animeRow', () => ({ loadAnime: vi.fn(() => Promise.resolve()) }));
 vi.mock('components/cardbuilder/cardBuilder', () => ({
     default: {
         getCardsHtml: vi.fn(({ items }: { items: { Id: string, Type: string }[] }) => items
@@ -356,6 +359,16 @@ describe('Jelly Leon: startschermrij "Aanbevolen voor jou" (B03-036 W-1)', () =>
 
             expect(upstreamSections(elem)).toEqual(stock);
             expect(row(elem)?.textContent).toBe(REC_STRINGS.unavailable);
+        });
+
+        it('should also call the Anime section, and keep the row when that section fails to load', async () => {
+            vi.mocked(loadAnime).mockRejectedValueOnce(new Error('kapot'));
+            const elem = homeScreen();
+
+            await expect(homeSections(ctx(fakeApi(), elem))).resolves.toBeUndefined();
+
+            expect(loadAnime).toHaveBeenCalledWith(expect.objectContaining({ elem }));
+            expect(row(elem)).not.toBeNull();
         });
 
         it('should do nothing with an incomplete context', async () => {

@@ -18,6 +18,8 @@ Stappen (elk met eigen resultaat in het rapport):
           bibliotheek → juiste layout actief → technische identiteit van de webclient ongewijzigd ("Jellyfin Web" +
           upstream-versie in /Sessions, localStorage-sleutel jellyfin_credentials) → zoeken → detailpagina → afspelen
           (stream 200/206) → kinderprofiel vindt de titel niet → 360/390/768/1440 px zonder horizontale overloop
+          Met --anime: de sectie Anime van het startscherm (JLW-0004, B03-002): afwezig bij een stock-server (route 404),
+          bij --anime mock beantwoordt de browser de sectieroute (alleen lokaal) en staat er één kaart met de ID's als tekst
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -78,6 +80,14 @@ REC_TITLE = "Aanbevolen voor jou"
 HOME_SECTIONS = 10
 # Ruim boven de time-out van 3 s van de rij: daarna staat de eindtoestand van de rij vast.
 REC_SETTLE_MS = 5000
+# Startschermsectie "Anime" (JLW-0004, B03-002): eigen sectie naast de tien upstream-secties, bron
+# GET /media/v1/metadata/sections/anime. Een stock-server geeft 404: dan staat er geen sectie.
+ANIME_ROW = ".jlAnime"
+ANIME_TITLE = "Anime"
+ANIME_GLOB = "**/media/v1/metadata/sections/anime*"
+# Gegevens van een externe bron zijn tekst: deze waarde mag nooit als HTML in de DOM komen.
+ANIME_XSS = "<img src=x onerror=\"window.__jlxss=1\">"
+ANIME_IDS_TEXT = "AniDB 1234"
 
 
 def utc_now() -> str:
@@ -417,6 +427,49 @@ def recommendations_check(page, expect_row: bool) -> tuple[bool, str]:
     return upstream == HOME_SECTIONS and rows.count() == 0, detail
 
 
+def anime_mock_handler(item_id: str):
+    """Beantwoordt de sectieroute namens een plugin (alleen lokaal, bij --anime mock): één titel van de testserver."""
+    body = json.dumps({
+        "section": "anime",
+        "items": [{"item_id": item_id, "kind": "series", "name": ANIME_XSS,
+                   "external_ids": {"AniDB": "1234", ANIME_XSS: ANIME_XSS}}],
+        "next_cursor": None,
+    })
+
+    def handle(route) -> None:
+        route.fulfill(status=200, content_type="application/json", body=body)
+
+    return handle
+
+
+def anime_check(page, expect_row: bool) -> tuple[bool, str]:
+    """Startscherm met de sectie Anime: tien upstream-secties en de eigen sectie alleen als die verwacht is.
+
+    Zonder plugin (stock-server) of met de module uit geeft de route 404: dan is de DOM gelijk aan stock
+    (B03-002, negatief a). Met de mock staat er één kaart, met de ID's als tekst en zonder uitgevoerde HTML."""
+    if expect_row:
+        try:
+            page.locator(f"#indexPage {ANIME_ROW} .card").first.wait_for(state="visible", timeout=15000)
+        except Exception:  # noqa: BLE001 - de detailregel hieronder toont wat er wel staat
+            pass
+    else:
+        page.wait_for_timeout(2000)
+    upstream = page.locator(", ".join(
+        f"#indexPage .homeSectionsContainer > .section{i}" for i in range(HOME_SECTIONS))).count()
+    rows = page.locator(f"#indexPage {ANIME_ROW}")
+    title = rows.locator("h2").first.inner_text() if rows.locator("h2").count() else ""
+    cards = rows.locator(".card[data-id]").count()
+    ids = rows.locator(".jlAnimeIds").first.inner_text() if rows.locator(".jlAnimeIds").count() else ""
+    injected = page.locator(f"#indexPage {ANIME_ROW} img[onerror]").count()
+    ran = page.evaluate("() => window.__jlxss === 1")
+    detail = (f"upstream-secties {upstream} (verwacht {HOME_SECTIONS}), eigen sectie {rows.count()}, kop {title!r}, "
+              f"kaarten {cards}, ID's {ids[:30]!r}, ingevoegde HTML {injected}, script uitgevoerd {ran}")
+    if expect_row:
+        return (upstream == HOME_SECTIONS and rows.count() == 1 and title == ANIME_TITLE and cards == 1
+                and ids.startswith(ANIME_IDS_TEXT) and injected == 0 and not ran), detail
+    return upstream == HOME_SECTIONS and rows.count() == 0, detail
+
+
 def legacy_auth_phase(api: Api, report: Report, token: str, admin_id: str) -> None:
     """12.x zet EnableLegacyAuthorization standaard uit (BG-01: blijft uit). De webclient gebruikt alleen
     `Authorization: MediaBrowser … Token=…`; de oude vormen moeten geweigerd worden, de nieuwe moet werken."""
@@ -626,6 +679,8 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
         try:
             context = new_context(browser, layout, viewport={"width": 1440, "height": 900},
                                   block_playback_reports=block_playback_reports)
+            if getattr(args, "anime", None) == "mock":
+                context.route(ANIME_GLOB, anime_mock_handler(ids["item_id"]))
             page = context.new_page()
             page.set_default_timeout(30000)
 
@@ -667,6 +722,12 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                 ok, detail = recommendations_check(page, expected == "rij")
                 report.add(f"{tag} startschermrij aanbevelingen "
                            f"{'zichtbaar' if expected == 'rij' else 'afwezig, secties als stock'}", ok, detail)
+            anime = getattr(args, "anime", None)
+            if anime is not None:
+                ok, detail = anime_check(page, anime == "mock")
+                report.add(f"{tag} startschermsectie anime "
+                           f"{'zichtbaar (mock van de route)' if anime == 'mock' else 'afwezig, secties als stock'}",
+                           ok, detail)
             shot(page, out, f"{prefix}-1440-startscherm", args.screenshots)
             state = context.storage_state()
 
@@ -758,6 +819,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--aanbevelingen", dest="recommendations", choices=("afwezig", "rij"), default="afwezig",
                         help="afwezig: server zonder aanbevelingsmodule (stock-image), geen eigen rij; "
                              "rij: Jelly Leon-image, module aanzetten en de rij verwachten (alleen modus fork)")
+    parser.add_argument("--anime", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: geen eigen sectie Anime (stock-server, route 404); "
+                             "mock: de sectieroute wordt in de browser beantwoord (alleen lokaal, B03-002)")
     parser.add_argument("--layouts", default="modern,legacy",
                         help="browserdeel per layout, kommagescheiden (modern = 12.x-standaard, legacy = desktop-legacy)")
     return parser

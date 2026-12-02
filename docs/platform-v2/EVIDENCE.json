@@ -170,6 +170,16 @@
     "bijgewerkt": "2026-11-11"
   },
   {
+    "id": "B03-002",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel (S-G3-31): sectie Anime op het startscherm via de bestaande haak H-HOME (JLW-0004, geen nieuwe upstream-regel), handler src/jelly-leon/library/animeRow.ts met bron GET /media/v1/metadata/sections/anime (serverdeel S-G3-30, ADR-0047): 21 unit-tests animeRow.test.ts (laden, leeg, 404/501/401/403 DOM gelijk aan stock, 503/422/time-out/netwerk/ongeldig antwoord alleen de regel, ID's als tekst en geen HTML, volgende pagina met cursor, fout in de kaartopbouw laat de upstream-secties staan) plus de aanroep in homeRow.test.ts (44 tests); 11 tooltests test_web_smoke_anime.py; tools/jelly-leon-web/e2e/web_smoke.py --anime: fork-build tegen stock 12.4 zonder plugin (route 404) 49/49 (geen sectie, tien upstream-secties, Modern en Legacy) en met --anime mock (de browser beantwoordt de route, alleen lokaal) 40/40 (sectie Anime met een kaart, ID's als tekst, vijandige waarde niet uitgevoerd, Modern en Legacy); eigen containers jl-s-g3-31-*",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): echte bibliotheek en metadatabronnen; NIET GEVALIDEERD (hardware): echte tv's en browsers op apparaten; zie STAPPEN_P6.md, N-P6-09.",
+    "opmerking": "Webdeel van B03-002; het serverdeel staat in de repo jelly-leon (S-G3-30). Het scherm is een sectie op het startscherm (geen eigen pagina met route en menu-ingang: dat vraagt de haak H-ROUTE, vervolgpunt). Tegen een echte plugin is de route alleen in de serverproef van S-G3-30 gemeten; hier is de route in de browser gemockt.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-02"
+  },
+  {
     "id": "B03-036",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",

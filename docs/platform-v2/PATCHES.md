@@ -34,7 +34,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0001 | Repository-guard op upstream-workflow `workflow_run.yml` | workflow-guard (veiligheid) | actief |
 | JLW-0002 | Zichtbare naam "Jelly Leon" (titel, PWA-manifest, standaardpaginatitel) | merk (alleen zichtbare naam) | actief |
 | JLW-0003 | Bronverwijzingen naar Forgejo | documentatie en pakketmetadata | actief |
-| JLW-0004 | Haak H-HOME: startschermrij "Aanbevolen voor jou" | haak (één import en één aanroep) | actief |
+| JLW-0004 | Haak H-HOME: startschermrij "Aanbevolen voor jou" en sectie "Anime" | haak (één import en één aanroep) | actief |
 | JLW-0005 | CLAUDE.md met repo-specifieke kennis | documentatie (geen code) | actief |
 | JLW-0006 | Haak H-SYNCPLAY-MENU: extra items in het SyncPlay-menu (Modern) | haak (één import en één aanroep, render-slot) | actief |
 
@@ -81,20 +81,20 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Upstream-PR-kans | Fork-specifiek. |
 | Test | `patch_register_check.py` controleert de geregistreerde bestanden. `check_fork_consistency.py` bewaakt de pakketidentiteit en het lockbestand. |
 
-## JLW-0004 — Haak H-HOME: startschermrij "Aanbevolen voor jou"
+## JLW-0004 — Haak H-HOME: startschermrij "Aanbevolen voor jou" en sectie "Anime"
 
 | Veld | Waarde |
 |---|---|
 | Status | actief |
 | Sinds | 2026-11-30 (S-G4-20, golf 4; BG-15 optie 1: rij via een kleine geregistreerde webhaak, Modern en Legacy) |
-| B03-taak | B03-036 (deel rij en kaartmenu), JLT-14 (deel web) |
+| B03-taak | B03-036 (deel rij en kaartmenu), JLT-14 (deel web), B03-002 (webdeel: sectie Anime, S-G3-31) |
 | Doel | Het startscherm krijgt de eigen rij "Aanbevolen voor jou" (plus hooguit twee extra rijen) uit `GET /media/v1/recommendations/home` van de serverplugin (B03-035), met het eigen kaartmenu (bouwplan B03 §F2.6.1 W-1). |
 | Bestanden | `src/components/homesections/homesections.js` |
-| Wijziging | 2 regels in `loadSections`, gedeeld door Modern en Legacy: `import { jlHook } from 'jelly-leon/hooks';` en, direct nadat de lege secties staan, `void jlHook('home.sections', { elem, apiClient, user, userSettings });`. Fire-and-forget: het startscherm wacht er nooit op. De handler is `src/jelly-leon/recommendations/homeRow.ts` (dynamische import via de haakmodule). |
+| Wijziging | 2 regels in `loadSections`, gedeeld door Modern en Legacy: `import { jlHook } from 'jelly-leon/hooks';` en, direct nadat de lege secties staan, `void jlHook('home.sections', { elem, apiClient, user, userSettings });`. Fire-and-forget: het startscherm wacht er nooit op. De handler is `src/jelly-leon/recommendations/homeRow.ts` (dynamische import via de haakmodule); die roept naast de rij ook de sectie "Anime" aan (`src/jelly-leon/library/animeRow.ts`, S-G3-31). De sectie gebruikt dezelfde haak en dezelfde twee upstream-regels: geen nieuwe haak. |
 | Foutgrens | `jlHook` keert altijd terug (onbekende naam, mislukte import, fout in de handler). De handler zet zijn eigen sectie naast de upstream-secties en raakt die niet aan: bij 404, 501, 401, 403 of "uit" verdwijnt de eigen sectie zonder spoor (DOM gelijk aan stock); bij 503, time-out van 3 s of een andere fout blijft alleen de regel "Aanbevelingen zijn nu niet beschikbaar." Tegen een stock-server (geen plugin) is het resultaat 404: geen rij. |
 | Waarom geen plugin/configuratie | Stap 1-3 (server, upstream-plugin, `config.json`): jellyfin-web 12.x kent geen uitbreidingspunt voor startschermsecties; `HomeSectionType` is een vaste lijst die de server ook vastlegt (`DisplayPreferences`). Een webplugin via `config.json` krijgt geen toegang tot `loadSections`. Fork-eigen code alleen (stap 4) bereikt het startscherm niet zonder één aanroep in de upstream-controller. |
 | Upstream-PR-kans | Klein: upstream heeft geen haaksysteem voor startschermsecties. |
-| Test | `src/jelly-leon/recommendations/homesectionsHook.test.ts` (de echte `loadSections` met de echte haakmodule: de handler krijgt de context, het startscherm wacht niet en blijft staan als de handler gooit of afwijst; zonder deze patch faalt de proef). `src/jelly-leon/recommendations/homeRow.test.ts` (alle toestanden van W-1, de foutgrens, het kaartmenu en geen schrijven in browseropslag). Browser: `tools/jelly-leon-web/e2e/web_smoke.py` (zonder aanbevelingsmodule: geen eigen rij en tien upstream-secties; met `--aanbevelingen rij` tegen een Jelly Leon-image: de rij staat er). Ankercontrole UG-WEB-7 in `UPSTREAM_GEDRAG.md`. |
+| Test | `src/jelly-leon/recommendations/homesectionsHook.test.ts` (de echte `loadSections` met de echte haakmodule: de handler krijgt de context, het startscherm wacht niet en blijft staan als de handler gooit of afwijst; zonder deze patch faalt de proef). `src/jelly-leon/recommendations/homeRow.test.ts` (alle toestanden van W-1, de foutgrens, het kaartmenu en geen schrijven in browseropslag). Browser: `tools/jelly-leon-web/e2e/web_smoke.py` (zonder aanbevelingsmodule: geen eigen rij en tien upstream-secties; met `--aanbevelingen rij` tegen een Jelly Leon-image: de rij staat er; met `--anime afwezig` geen sectie Anime en tien upstream-secties, met `--anime mock` staat de sectie er met één kaart, de ID's als tekst en zonder uitgevoerde HTML). Sectie Anime: `src/jelly-leon/library/animeRow.test.ts` (laden, leeg, 404/501/401/403 gelijk aan stock, 503/422/time-out/netwerk alleen de regel, tekst in plaats van HTML, volgende pagina, fout in de kaartopbouw) en de aanroep in `homeRow.test.ts`; de proeven van de e2e-controle staan in `tools/jelly-leon-web/tests/test_web_smoke_anime.py`. Ankercontrole UG-WEB-7 in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream `loadSections` of de opbouw `.section<n>` van de secties, dan geeft de herbasis een conflict of faalt UG-WEB-7; de plaatsing (`placeRow` in `homeRow.ts`) volgt de sectievolgorde van `getAllSectionsToShow` en moet dan mee. |
 
 ## JLW-0006 — Haak H-SYNCPLAY-MENU: extra items in het SyncPlay-menu (Modern)
