@@ -12,8 +12,9 @@ de sync niet overgenomen (EX48, JLT-67). Een `UG-WEB-<n>`-verwijzing in de docum
 controle ook falen. Het gedrag zelf in een browser (layouts, identiteit, legacy-authenticatie) bewaakt de
 web-client-smoketest (`tools/jelly-leon-web/e2e/web_smoke.py`).
 
-Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3), H-HOME (JLW-0004, UG-WEB-7) en H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8); de regels leggen de
+Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7) en H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8); de regels leggen de
 haakpunten van [`PATCHES.md`](PATCHES.md) ("Geplande haken op de 12.x-basis") en het gedrag van de smoketest vast.
+Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin logt de browser bij het kwaliteitslabel (JLW-0007) één netwerkregel voor de 404 van Q2, net als bij H-HOME; dat is geen fout van de paginacode.
 
 | ID | Haak / gedrag | Bestand | Anker | Gebruikt door | Test |
 |---|---|---|---|---|---|
@@ -36,6 +37,7 @@ haakpunten van [`PATCHES.md`](PATCHES.md) ("Geplande haken op de 12.x-basis") en
 | UG-WEB-17 | idem: sleutel van de instelling | `src/components/layoutManager.js` | `export const SETTING_KEY = 'layout';` | smoketest (Legacy) | anker |
 | UG-WEB-18 | Technische identiteit: clientnaam richting server "Jellyfin Web" | `src/components/apphost.js` | `const appName = 'Jellyfin Web';` | ADR-0003, JLW-0002 | anker + smoketest `technische identiteit webclient` |
 | UG-WEB-19 | Zichtbare titel wordt de servernaam zodra die bekend is (12.x); "Jelly Leon" is de terugval | `src/scripts/libraryMenu.js` | `documentTitle = ServerName \x7c\x7c documentTitle;` | JLW-0002 | anker |
+| UG-WEB-20 | H-ITEMDETAILS: plek van het kwaliteitslabel (onder de tweede inforegel van de detailpagina) | `src/apps/legacy/controllers/itemDetails/index.html` | `<div class="itemMiscInfo itemMiscInfo-secondary"` | F4 (W4), JLW-0007 | anker |
 
 Regels voor dit register:
 

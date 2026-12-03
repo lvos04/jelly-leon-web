@@ -116,6 +116,20 @@ describe('Jelly Leon: kwaliteitslabel op de detailpagina (B03-057 W4)', () => {
         expect(page.querySelectorAll(`.${QUALITY_LABEL_CLASS}`)).toHaveLength(0);
     });
 
+    it('should not let an earlier answer set a label after a reload without item id', async () => {
+        const page = detailPage();
+        const resolvers: ((v: unknown) => void)[] = [];
+        const slow = fakeApi(() => new Promise(r => {
+            resolvers.push(r);
+        }));
+        const first = itemQualityLabel({ page, item: { Id: ITEM }, apiClient: slow as never });
+        await itemQualityLabel({ page, item: {}, apiClient: slow as never });
+        resolvers[0]({ item_id: ITEM, findings: [ finding() ] });
+        await first;
+        expect(slow.fetch).toHaveBeenCalledTimes(1);
+        expect(page.querySelectorAll(`.${QUALITY_LABEL_CLASS}`)).toHaveLength(0);
+    });
+
     it('should put server text only as text, never as HTML', async () => {
         const { labels } = await run(() => Promise.resolve({ item_id: ITEM, findings: [ finding({ category: '<img src=x onerror=alert(1)>' }) ] }));
         expect(labels[0].textContent).toBe('Kwaliteit: 1 probleem – rond 29:01');

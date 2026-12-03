@@ -66,13 +66,14 @@ export interface ItemDetailsContext {
 export default async function itemQualityLabel(ctx: ItemDetailsContext): Promise<void> {
     const { page, item, apiClient } = ctx;
     if (!(page instanceof HTMLElement) || !apiClient) return;
+    // Eerst de nieuwe aanroep vastleggen: een lopende oudere aanvraag zet daarna nooit meer een label.
+    const call = {};
+    latestCall.set(page, call);
     for (const old of Array.from(page.querySelectorAll(`.${QUALITY_LABEL_CLASS}`))) old.remove();
     const itemId = normalizeId(item?.Id);
     const anchor = page.querySelector('.itemMiscInfo-secondary');
     if (!itemId || !anchor?.parentElement) return;
 
-    const call = {};
-    latestCall.set(page, call);
     let body: unknown;
     try {
         body = await apiClient.fetch({
