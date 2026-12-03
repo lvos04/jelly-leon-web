@@ -28,6 +28,7 @@ import itemShortcuts from 'components/shortcuts';
 import { AppFeature } from 'constants/appFeature';
 import { EventType } from 'constants/eventType';
 import { ItemAction } from 'constants/itemAction';
+import { jlHook } from 'jelly-leon/hooks';
 import globalize from 'lib/globalize';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import browser from 'scripts/browser';
@@ -573,6 +574,7 @@ function reloadFromItem(instance, page, params, item, user) {
     renderName(item, page.querySelector('.nameContainer'), params.context);
     renderDetails(page, instance, item, apiClient, params.context);
     renderTrackSelections(page, instance, item);
+    void jlHook('itemdetails.reload', { page, item, user, apiClient });
 
     renderSeriesTimerEditor(page, item, apiClient, user);
     renderTimerEditor(page, item, apiClient, user);

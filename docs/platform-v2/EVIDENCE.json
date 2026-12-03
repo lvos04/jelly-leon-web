@@ -238,5 +238,35 @@
     "opmerking": "Hermeting met de plugin aan volgt samen met JLT-01.",
     "repo": "jelly-leon-web",
     "bijgewerkt": "2026-12-01"
+  },
+  {
+    "id": "B03-057",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel (S-G3-25), W4 label op de detailpagina: core-patch JLW-0007 (haak H-ITEMDETAILS, 2 regels in src/apps/legacy/controllers/itemDetails/index.js, reloadFromItem; Modern en Legacy) met handler src/jelly-leon/quality/itemLabel.ts (bron GET /media/v1/quality/items/{itemId}, Q2; alleen het item-ID in het verzoek). 29 vitest-proeven: itemLabel.test.ts (beheerderslabel 'Kwaliteit: 1 probleem – beeld rond 29:01', gebruikerslabel alleen bij label 'bekend_probleem'; geen label en geen consolefout bij label null, geen of gesloten/onderdrukte bevindingen, ander item, ongeldig antwoord, 404/403/501/500/netwerk; herladen en trager eerder antwoord; tekst in plaats van HTML) en itemDetailsHook.test.ts (plaatsing in reloadFromItem, faalt zonder de patch; foutgrens met gooiende en afwijzende handler). 9 tooltests test_web_smoke_quality.py. Browser (Chromium, fork-build tegen stock 12.4 op digest, eigen containers jl-s-g3-25-*): web_smoke.py --kwaliteit mock 52/52 (Modern en Legacy: label bij een bevinding; geen label bij 404, 403, 500, ongeldig antwoord en label uit; afspeelknop blijft; geen fout van de paginacode) en --kwaliteit afwezig 51/51 (stock-server zonder plugin, Q2 404: geen label en geen fout van de paginacode, met herstart en terugzetten); controlegroep --modus stock 42/42 (de upstream-consolefout 'Cannot read properties of undefined (reading 'Name')' op deze detailpagina komt ook in stock voor).",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): echte serverplugin met Q2 voor gebruikers (Quality.ShowLabelToUsers) en echte bevindingen; NIET GEVALIDEERD (hardware): echte tv's, telefoons en browsers op apparaten; zie STAPPEN_P6.md, N-P6-09.",
+    "opmerking": "Alleen het webdeel van W4; pluginpagina W1-W3 is het serverdeel (jelly-leon, S-G3-16). De route Q2 is in de browser gemockt; de serverplugin geeft Q2 nu alleen aan beheerders (gebruikers krijgen daar geen label: fail-closed). BG-24: label voor gebruikers standaard uit, geen 'Meld een probleem' en geen regel 'Steekproef: geen fouten gevonden' in deze stap.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-03"
+  },
+  {
+    "id": "EX36",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS)",
+    "bewijs": "Deel web (S-G3-25): een item dat de gebruiker niet mag zien geeft op Q2 404 en dan staat er geen label en geen melding (itemLabel.test.ts, geval '404 (onzichtbaar item ...)'; web_smoke.py --kwaliteit mock, scenario 404, Modern en Legacy).",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): 404 voor een onzichtbaar item komt van de serverplugin (deel Jelly Leon, S-G3-16); hier gemockt.",
+    "opmerking": "Alleen het webdeel; het serverdeel staat in jelly-leon.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-03"
+  },
+  {
+    "id": "JLT-38",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-G3-25): kwaliteitslabel op de detailpagina in Modern en Legacy (Chromium) via JLW-0007; zie B03-057 (jelly-leon-web).",
+    "blokkade": "NIET GEVALIDEERD (hardware): officiële en eigen Android-app, tv-browsers; clientmatrix en Hub-kaart volgen in golf 4.",
+    "opmerking": "deel web; clientmatrix en Hub-kaart volgen in golf 4",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-03"
   }
 ]

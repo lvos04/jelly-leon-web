@@ -20,6 +20,9 @@ Stappen (elk met eigen resultaat in het rapport):
           (stream 200/206) → kinderprofiel vindt de titel niet → 360/390/768/1440 px zonder horizontale overloop
           Met --anime: de sectie Anime van het startscherm (JLW-0004, B03-002): afwezig bij een stock-server (route 404),
           bij --anime mock beantwoordt de browser de sectieroute (alleen lokaal) en staat er één kaart met de ID's als tekst
+          Met --kwaliteit: het kwaliteitslabel op de detailpagina (JLW-0007, B03-057 W4): afwezig bij een stock-server
+          (Q2 404) zonder consolefout; bij --kwaliteit mock beantwoordt de browser Q2 (alleen lokaal): label bij een
+          bevinding, geen label bij 404 (onzichtbaar item, EX36), 403, 500, een ongeldig antwoord en label uit
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -88,6 +91,17 @@ ANIME_GLOB = "**/media/v1/metadata/sections/anime*"
 # Gegevens van een externe bron zijn tekst: deze waarde mag nooit als HTML in de DOM komen.
 ANIME_XSS = "<img src=x onerror=\"window.__jlxss=1\">"
 ANIME_IDS_TEXT = "AniDB 1234"
+# Kwaliteitslabel op de detailpagina (JLW-0007, B03-057 W4), bron GET /media/v1/quality/items/{itemId} (Q2).
+QUALITY_LABEL = ".jlQualityLabel"
+QUALITY_GLOB = "**/media/v1/quality/items/*"
+QUALITY_TEXT = "Kwaliteit: 1 probleem – beeld rond 29:01"
+# Volgorde in modus mock: eerst de bevinding (label), daarna de negatieve antwoorden (geen label).
+QUALITY_SCENARIOS = ("bevinding", "404", "403", "500", "ongeldig", "label_uit")
+# De netwerkregel die Chromium zelf logt bij een 4xx/5xx-antwoord; dat is geen fout van de paginacode.
+BROWSER_NETWORK_LINE = "Failed to load resource"
+# Consolefouten die de stock-webclient 12.4 zelf op de detailpagina van het testnummer geeft (gemeten met
+# --modus stock --kwaliteit afwezig, S-G3-25): één per laden. Die tellen niet als fout van de fork-code.
+UPSTREAM_DETAIL_ERRORS = ("Cannot read properties of undefined (reading 'Name')",)
 
 
 def utc_now() -> str:
@@ -470,6 +484,65 @@ def anime_check(page, expect_row: bool) -> tuple[bool, str]:
     return upstream == HOME_SECTIONS and rows.count() == 0, detail
 
 
+def quality_mock_handler(item_id: str, state: dict):
+    """Beantwoordt Q2 namens de plugin (alleen lokaal, bij --kwaliteit mock); state["mode"] kiest het antwoord."""
+    plain_id = item_id.replace("-", "").lower()
+    finding = {"finding_id": "00000000-0000-4000-8000-000000000001", "item_id": plain_id, "type": "decode_error",
+               "category": "video", "severity": "hoog", "status": "open", "coverage_level": "2",
+               "ranges": [{"start_s": 1741.2, "end_s": 1744.0}], "detector": {"name": "quality.full", "version": "1"},
+               "created_at": "2026-12-01T00:00:00Z", "etag": "\"x\""}
+    bodies = {
+        "bevinding": (200, json.dumps({"item_id": plain_id, "coverage": {"level2": True}, "findings": [finding]})),
+        "404": (404, json.dumps({"code": "not_found"})),
+        "403": (403, json.dumps({"code": "forbidden"})),
+        "500": (500, json.dumps({"code": "internal"})),
+        "ongeldig": (200, "kapot{"),
+        "label_uit": (200, json.dumps({"item_id": plain_id, "label": None})),
+    }
+
+    def handle(route) -> None:
+        status, body = bodies[state["mode"]]
+        route.fulfill(status=status, content_type="application/json", body=body)
+
+    return handle
+
+
+def quality_check(page, expect_label: bool) -> tuple[bool, str]:
+    """Detailpagina na het laden: het label alleen als het verwacht is, de afspeelknop staat er altijd (upstream)."""
+    play = page.locator("button.btnPlay:not(.hide)")
+    try:
+        play.first.wait_for(state="visible", timeout=30000)
+    except Exception:  # noqa: BLE001 - de detailregel hieronder toont wat er wel staat
+        pass
+    if expect_label:
+        try:
+            page.locator(QUALITY_LABEL).first.wait_for(state="visible", timeout=15000)
+        except Exception:  # noqa: BLE001
+            pass
+    else:
+        page.wait_for_timeout(2000)
+    labels = page.locator(QUALITY_LABEL)
+    text = labels.first.inner_text() if labels.count() else ""
+    detail = f"labels {labels.count()}, tekst {text!r}, afspeelknop {play.count()}"
+    if expect_label:
+        return labels.count() == 1 and text == QUALITY_TEXT and play.count() >= 1, detail
+    return labels.count() == 0 and play.count() >= 1, detail
+
+
+def quality_console_check(messages: list[tuple[str, str]]) -> tuple[bool, str]:
+    """Geen fout of Jelly Leon-waarschuwing van de paginacode; de netwerkregel van de browser en de fouten die
+    stock 12.4 zelf geeft (UPSTREAM_DETAIL_ERRORS) tellen apart."""
+    network = [t for k, t in messages if k == "error" and t.startswith(BROWSER_NETWORK_LINE)]
+    upstream = [t for k, t in messages if k in ("error", "pageerror") and t in UPSTREAM_DETAIL_ERRORS]
+    errors = [t for k, t in messages if (k in ("error", "pageerror") and not t.startswith(BROWSER_NETWORK_LINE)
+                                         and t not in UPSTREAM_DETAIL_ERRORS)
+              or (k == "warning" and "[Jelly Leon]" in t)]
+    return not errors, (f"fouten van de paginacode {len(errors)}"
+                        f"{': ' + '; '.join(e[:120] for e in errors[:3]) if errors else ''}; "
+                        f"bekende upstream-fouten (ook in stock) {len(upstream)}; "
+                        f"netwerkregels van de browser (4xx/5xx) {len(network)}")
+
+
 def legacy_auth_phase(api: Api, report: Report, token: str, admin_id: str) -> None:
     """12.x zet EnableLegacyAuthorization standaard uit (BG-01: blijft uit). De webclient gebruikt alleen
     `Authorization: MediaBrowser … Token=…`; de oude vormen moeten geweigerd worden, de nieuwe moet werken."""
@@ -681,6 +754,10 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                                   block_playback_reports=block_playback_reports)
             if getattr(args, "anime", None) == "mock":
                 context.route(ANIME_GLOB, anime_mock_handler(ids["item_id"]))
+            quality = getattr(args, "quality", None)
+            quality_state = {"mode": QUALITY_SCENARIOS[0]}
+            if quality == "mock":
+                context.route(QUALITY_GLOB, quality_mock_handler(ids["item_id"], quality_state))
             page = context.new_page()
             page.set_default_timeout(30000)
 
@@ -741,7 +818,24 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
             shot(page, out, f"{prefix}-1440-zoeken", args.screenshots)
 
             item_id = ids["item_id"]
+            messages: list[tuple[str, str]] = []
+            if quality is not None:
+                page.on("console", lambda m: messages.append((m.type, m.text)))
+                page.on("pageerror", lambda e: messages.append(("pageerror", str(e))))
             page.goto(f"{base}/web/#/details?id={item_id}&serverId={ids['server_id']}", wait_until="domcontentloaded")
+            if quality is not None:
+                for index, mode in enumerate(QUALITY_SCENARIOS if quality == "mock" else ("afwezig",)):
+                    quality_state["mode"] = mode if quality == "mock" else ""
+                    if index:
+                        page.reload(wait_until="domcontentloaded")
+                    ok, detail = quality_check(page, mode == "bevinding")
+                    report.add(f"{tag} kwaliteitslabel detailpagina: "
+                               f"{'zichtbaar (mock van Q2)' if mode == 'bevinding' else 'geen label, pagina als upstream'}"
+                               f" ({mode})", ok, detail)
+                    if mode == "bevinding":
+                        shot(page, out, f"{prefix}-1440-details-kwaliteit", args.screenshots)
+                ok, detail = quality_console_check(messages)
+                report.add(f"{tag} detailpagina zonder consolefout (kwaliteitslabel)", ok, detail)
             play = page.locator("button.btnPlay:not(.hide)").first
             stream_status = 0
             try:
@@ -822,6 +916,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--anime", choices=("afwezig", "mock"), default=None,
                         help="afwezig: geen eigen sectie Anime (stock-server, route 404); "
                              "mock: de sectieroute wordt in de browser beantwoord (alleen lokaal, B03-002)")
+    parser.add_argument("--kwaliteit", dest="quality", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: geen kwaliteitslabel (stock-server, Q2 404) en geen consolefout; "
+                             "mock: Q2 wordt in de browser beantwoord (alleen lokaal, B03-057 W4)")
     parser.add_argument("--layouts", default="modern,legacy",
                         help="browserdeel per layout, kommagescheiden (modern = 12.x-standaard, legacy = desktop-legacy)")
     return parser
