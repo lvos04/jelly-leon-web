@@ -24,6 +24,25 @@ vi.mock('components/images/imageLoader', () => ({ default: { lazyChildren: vi.fn
 vi.mock('components/layoutManager', () => ({ default: { tv: false } }));
 vi.mock('components/toast/toast', () => ({ default: vi.fn() }));
 vi.mock('components/actionSheet/actionSheet', () => ({ default: { show: vi.fn() } }));
+vi.mock('components/dialogHelper/dialogHelper', () => ({
+    default: {
+        createDialog: vi.fn(() => {
+            const dlg = document.createElement('div');
+            dlg.className = 'dialog';
+            document.body.appendChild(dlg);
+            return dlg;
+        }),
+        open: vi.fn(() => Promise.resolve()),
+        close: vi.fn((dlg: HTMLElement) => dlg.remove())
+    }
+}));
+vi.mock('components/formdialog.scss', () => ({}));
+vi.mock('./dialogs.scss', () => ({}));
+vi.mock('elements/emby-button/emby-button', () => ({}));
+vi.mock('elements/emby-button/paper-icon-button-light', () => ({}));
+vi.mock('elements/emby-checkbox/emby-checkbox', () => ({}));
+vi.mock('elements/emby-input/emby-input', () => ({}));
+vi.mock('elements/emby-select/emby-select', () => ({}));
 
 const ID_A = '11111111-1111-4111-8111-111111111111';
 const ID_B = '22222222-2222-4222-8222-222222222222';
@@ -441,11 +460,31 @@ describe('Jelly Leon: startschermrij "Aanbevolen voor jou" (B03-036 W-1)', () =>
             expect(upstream).toHaveBeenCalledTimes(1); // alleen het commando "up" gaat door naar upstream
         });
 
-        it('should show the reasons from /home for "Waarom aanbevolen?"', async () => {
-            const { elem } = await loaded();
+        it('should open the "Waarom aanbevolen?" dialog from /why instead of a toast (W-2)', async () => {
+            const { api, elem } = await loaded();
             openMenu(elem, ID_A, 'why');
             await flush();
-            expect(toast).toHaveBeenCalledWith('Genre: Animatie');
+            expect(document.querySelector('.jlWhyDialog')).not.toBeNull();
+            expect(api.requests.some(r => r.type === 'GET' && r.url.includes(`/items/${ID_A}/why`))).toBe(true);
+            expect(toast).not.toHaveBeenCalled();
+        });
+
+        it('should show "Aanbevelingen aanpassen" in the row header and open the settings dialog (W-4)', async () => {
+            const { elem } = await loaded();
+            const adjust = elem.querySelector<HTMLElement>(`.${ROOT_CLASS} .sectionTitleContainer .jlRecommendationsAdjust`);
+            expect(adjust?.textContent).toBe(REC_STRINGS.adjustButton);
+            adjust?.click();
+            await flush();
+            expect(document.querySelector('.jlSettingsDialog')).not.toBeNull();
+        });
+
+        it('should open the "Wat kijk je graag?" dialog from the cold start card (W-3)', async () => {
+            const api = fakeApi({ home: () => Promise.resolve(home('cold', [])) });
+            const elem = homeScreen();
+            await loadRecommendations(ctx(api, elem));
+            elem.querySelector<HTMLElement>('.jlRecommendationsColdStart')?.click();
+            await flush();
+            expect(document.querySelector('.jlOnboardingDialog')).not.toBeNull();
         });
 
         it('should remove the card within 2 s on "Niet interessant" and undo it via DELETE (d)', async () => {

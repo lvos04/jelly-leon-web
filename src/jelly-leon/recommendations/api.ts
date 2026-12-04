@@ -5,6 +5,7 @@
  * Alles loopt via de bestaande `ApiClient` van de webclient: die zet de sessieheader en geeft bij 401 het
  * bestaande Jellyfin-signaal (terug naar inloggen). Een status >= 400 komt als afgewezen belofte met de `Response`.
  */
+import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models/base-item-dto';
 import type { ApiClient } from 'jellyfin-apiclient';
 
 /** Time-out voor het laden van de rij (tabel W-1, toestand "laden"). */
@@ -42,7 +43,32 @@ export interface RecHome {
 export interface RecSettings {
     enabled?: boolean;
     home_row_position?: string;
+    include_types?: string[];
+    anime_mode?: string;
+    history_paused?: boolean;
+    household_share_mine?: boolean;
+    household_use_others?: boolean;
     show_reasons?: boolean;
+    exploration_level?: number | null;
+    evaluation_opt_out?: boolean;
+    locked_fields?: string[];
+}
+
+export interface RecWhy {
+    reasons: RecReason[];
+    excluded?: boolean;
+}
+
+export interface RecCandidates {
+    genres: { name_nl: string, count: number }[];
+    items: { item_id: string, item_type: string }[];
+}
+
+export interface RecFeedbackEntry {
+    feedback_id: string;
+    item_id: string;
+    kind: FeedbackKind;
+    scope: string;
 }
 
 export interface RecFeedback {
@@ -148,6 +174,81 @@ export async function resumeHistory(apiClient: ApiClient): Promise<unknown> {
         data: JSON.stringify({ history_paused: false }),
         contentType: 'application/json',
         headers: { 'Idempotency-Key': uuid4(), 'If-Match': etag ?? '' }
+    });
+}
+
+/** Haalt de kaarten bij `ids` op; Jellyfin past de toegang opnieuw toe (dubbel slot, §F2.5.3), wat ontbreekt valt weg. */
+export async function loadItems(apiClient: ApiClient, userId: string, ids: string[]): Promise<Map<string, BaseItemDto>> {
+    const byId = new Map<string, BaseItemDto>();
+    if (!ids.length) return byId;
+    const result = await apiClient.getItems(userId, {
+        Ids: ids.join(','),
+        Fields: 'PrimaryImageAspectRatio',
+        EnableTotalRecordCount: false
+    });
+    for (const item of result.Items ?? []) {
+        if (item.Id) byId.set(item.Id, item);
+    }
+    return byId;
+}
+
+export function getWhy(apiClient: ApiClient, itemId: string): Promise<RecWhy> {
+    return apiClient.fetch({
+        type: 'GET',
+        url: apiClient.getUrl(`${BASE}/items/${encodeURIComponent(itemId)}/why`),
+        dataType: 'json'
+    }) as Promise<RecWhy>;
+}
+
+export function getCandidates(apiClient: ApiClient, limit = 24): Promise<RecCandidates> {
+    return apiClient.fetch({
+        type: 'GET',
+        url: apiClient.getUrl(`${BASE}/onboarding/candidates`, { limit }),
+        dataType: 'json'
+    }) as Promise<RecCandidates>;
+}
+
+/** Slaat de koude-startkeuzes op; `skipped` zonder keuzes is "Overslaan". */
+export function putOnboarding(apiClient: ApiClient, body: { genres?: string[], liked_item_ids?: string[], skipped: boolean }): Promise<unknown> {
+    return apiClient.fetch({
+        type: 'PUT',
+        url: apiClient.getUrl(`${BASE}/onboarding/me`),
+        data: JSON.stringify(body),
+        contentType: 'application/json',
+        headers: { 'Idempotency-Key': uuid4() }
+    });
+}
+
+/** Schrijft alleen de gewijzigde velden, met `If-Match`: een 412 (elders gewijzigd) wordt nooit stil overschreven. */
+export function putSettings(apiClient: ApiClient, patch: RecSettings, etag: string | null): Promise<unknown> {
+    return apiClient.fetch({
+        type: 'PUT',
+        url: apiClient.getUrl(`${BASE}/settings/me`),
+        data: JSON.stringify(patch),
+        contentType: 'application/json',
+        headers: { 'Idempotency-Key': uuid4(), 'If-Match': etag ?? '' }
+    });
+}
+
+export async function getFeedbackList(apiClient: ApiClient, cursor?: string): Promise<{ items: RecFeedbackEntry[], next_cursor: string | null }> {
+    const params: Record<string, string | number> = { limit: 50 };
+    if (cursor) params.cursor = cursor;
+    return await apiClient.fetch({
+        type: 'GET',
+        url: apiClient.getUrl(`${BASE}/feedback`, params),
+        dataType: 'json'
+    }) as { items: RecFeedbackEntry[], next_cursor: string | null };
+}
+
+/** Wist alleen de eigen aanbevelingsgegevens; zonder exact "WIS" gaat er geen verzoek de deur uit. */
+export function forgetMyData(apiClient: ApiClient, confirm: string): Promise<unknown> {
+    if (confirm !== 'WIS') return Promise.reject(new Error('bevestiging ontbreekt'));
+    return apiClient.fetch({
+        type: 'POST',
+        url: apiClient.getUrl(`${BASE}/me/forget`),
+        data: JSON.stringify({ confirm }),
+        contentType: 'application/json',
+        headers: { 'Idempotency-Key': uuid4() }
     });
 }
 /* eslint-enable @typescript-eslint/naming-convention */

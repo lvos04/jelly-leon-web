@@ -27,14 +27,18 @@ import {
     getHome,
     getSettings,
     httpStatus,
+    loadItems,
     postFeedback,
     type RecHome,
-    type RecItem,
     type RecSettings,
     resumeHistory,
     withTimeout
 } from './api';
+import { button as dialogButton, type DialogContext } from './dialog';
+import { openOnboardingDialog } from './onboardingDialog';
+import { openSettingsDialog } from './settingsDialog';
 import { REC_STRINGS } from './strings';
+import { openWhyDialog } from './whyDialog';
 
 export const ROOT_CLASS = 'jlRecommendations';
 /** Hooguit drie rijen: "Aanbevolen voor jou" plus twee extra ("Omdat je X keek", "Anime voor jou"). */
@@ -58,7 +62,7 @@ export interface HomeSectionsContext {
 interface RowState {
     apiClient: ApiClient;
     showReasons: boolean;
-    reasons: Map<string, RecItem>;
+    ctx: HomeSectionsContext;
 }
 
 /** Het directe kind van `parent` met deze klasse (zonder `:scope`, dat oude tv-browsers niet kennen). */
@@ -161,27 +165,31 @@ function rowTitle(kind: string, title: string): string {
     return kind === 'for_you' || !title ? REC_STRINGS.rowTitle : title;
 }
 
-async function loadItems(apiClient: ApiClient, userId: string, ids: string[]): Promise<Map<string, BaseItemDto>> {
-    const byId = new Map<string, BaseItemDto>();
-    if (!ids.length) return byId;
-    // Jellyfin past op /Items opnieuw de toegang toe (dubbel slot, §F2.5.3); wat ontbreekt, valt weg.
-    const result = await apiClient.getItems(userId, {
-        Ids: ids.join(','),
-        Fields: 'PrimaryImageAspectRatio',
-        EnableTotalRecordCount: false
-    });
-    for (const item of result.Items ?? []) {
-        if (item.Id) byId.set(item.Id, item);
-    }
-    return byId;
+/** Dialoogcontext: elke wijziging die de rij kan veranderen laadt de rij opnieuw. */
+function dialogContext(ctx: HomeSectionsContext): DialogContext {
+    const { apiClient } = ctx;
+    return {
+        apiClient,
+        userId: ctx.user?.Id || apiClient.getCurrentUserId(),
+        onChanged: () => {
+            loadRecommendations(ctx).catch(() => undefined);
+        }
+    };
 }
 
-function render(root: HTMLElement, home: RecHome, items: Map<string, BaseItemDto>): void {
+/** De knop "Aanbevelingen aanpassen" (W-4) in de rijkop. */
+function addAdjustButton(root: HTMLElement, ctx: HomeSectionsContext): void {
+    const head = root.querySelector('.sectionTitleContainer');
+    if (!head) return;
+    head.appendChild(dialogButton(REC_STRINGS.adjustButton, 'button-link jlRecommendationsAdjust', () => openSettingsDialog(dialogContext(ctx))));
+}
+
+function render(root: HTMLElement, home: RecHome, items: Map<string, BaseItemDto>, ctx: HomeSectionsContext): boolean {
     clear(root);
     if (home.user_state === 'not_computed') {
         root.appendChild(header(REC_STRINGS.rowTitle));
         message(root, REC_STRINGS.notComputed);
-        return;
+        return false;
     }
     const rows = (Array.isArray(home.rows) ? home.rows : []).slice(0, MAX_ROWS)
         .map(row => ({
@@ -194,18 +202,20 @@ function render(root: HTMLElement, home: RecHome, items: Map<string, BaseItemDto
     if (!rows.length) {
         root.appendChild(header(REC_STRINGS.rowTitle));
         if (home.user_state === 'cold') {
-            // De kaart opent W-3 zodra die dialoog er is (S-G4-45); tot dan alleen de tekst.
-            const card = message(root, REC_STRINGS.coldStart);
-            card.classList.add('jlRecommendationsColdStart');
-        } else {
-            message(root, REC_STRINGS.emptyFiltered);
+            const card = dialogButton(REC_STRINGS.coldStart, 'raised jlRecommendationsColdStart', () => openOnboardingDialog(dialogContext(ctx)));
+            const wrap = document.createElement('div');
+            wrap.className = 'padded-left padded-right';
+            wrap.appendChild(card);
+            root.appendChild(wrap);
+            return true;
         }
-        return;
+        message(root, REC_STRINGS.emptyFiltered);
+        return false;
     }
-    // De knop "Aanbevelingen aanpassen" (W-4) komt met S-G4-45; tot dan staat hij er niet.
     for (const { row, cards } of rows) {
         root.appendChild(cardRow(rowTitle(row.kind, row.title_nl), cards));
     }
+    return true;
 }
 
 function renderPaused(root: HTMLElement, ctx: HomeSectionsContext): void {
@@ -230,6 +240,7 @@ function renderPaused(root: HTMLElement, ctx: HomeSectionsContext): void {
     wrap.className = 'padded-left padded-right';
     wrap.appendChild(button);
     root.appendChild(wrap);
+    addAdjustButton(root, ctx);
 }
 
 function showUnavailable(root: HTMLElement, error: unknown): void {
@@ -320,12 +331,15 @@ async function showMenu(card: HTMLElement, state: RowState): Promise<void> {
         return; // geannuleerd
     }
     switch (choice) {
-        case 'why': {
-            // De volledige dialoog W-2 komt met S-G4-45; tot dan de redenen uit het antwoord van /home.
-            const reasons = state.reasons.get(itemId)?.reasons ?? [];
-            toast(reasons.map(r => r.text_nl).filter(Boolean).slice(0, 3).join(' · ') || REC_STRINGS.whyNone);
+        case 'why':
+            openWhyDialog({
+                apiClient: state.apiClient,
+                itemId,
+                showReasons: state.showReasons,
+                onNotInterested: () => hide(card, itemId, 'item', state),
+                onMoreLikeThis: () => rate(itemId, 'more_like_this', state)
+            });
             break;
-        }
         case 'not_interested':
             hide(card, itemId, 'item', state);
             break;
@@ -396,9 +410,9 @@ export async function loadRecommendations(ctx: HomeSectionsContext): Promise<voi
             renderPaused(root, ctx);
             return;
         }
-        render(root, home, items);
-        const reasons = new Map(home.rows.flatMap(row => (row.items ?? []).map(rec => [ rec.item_id, rec ] as const)));
-        bindMenu(root, { apiClient, showReasons: settings.show_reasons !== false, reasons });
+        // De tabel van W-1 noemt bij "leeg, gefilterd" en "nog niet berekend" geen knop: daar ook geen aanpasknop.
+        if (render(root, home, items, ctx)) addAdjustButton(root, ctx);
+        bindMenu(root, { apiClient, showReasons: settings.show_reasons !== false, ctx });
     } catch (error) {
         showUnavailable(root, error);
     }

@@ -82,3 +82,25 @@ def test_option_default_is_absent() -> None:
 )
 def test_error_code_only_code_and_reason(raw: bytes, code: str | None) -> None:
     assert web_smoke.error_code(raw) == code
+
+
+UD = {"PlayCount": 0, "IsFavorite": False, "Played": False}
+
+
+@pytest.mark.parametrize(
+    ("requests", "before", "after", "ok"),
+    [
+        ([("GET", "https://s/media/v1/recommendations/settings/me")], UD, UD, True),
+        ([], UD, UD, True),
+        ([("POST", "https://s/media/v1/recommendations/me/forget")], UD, UD, True),  # eigen aanbevelings-API mag
+        ([("POST", "https://s/UserPlayedItems/abc")], UD, UD, False),  # schrijven buiten de aanbevelings-API
+        ([("GET", "https://s/UserPlayedItems/abc")], UD, UD, False),  # kijkgegevensroute geraakt
+        ([("GET", "https://s/Sessions/Playing/Progress")], UD, UD, False),
+        ([], UD, {**UD, "Played": True}, False),  # UserData veranderd
+        ([], None, None, False),  # geen voormeting: geen bewijs
+    ],
+)
+def test_dialog_requests_check(requests: list, before: object, after: object, ok: bool) -> None:
+    result, detail = web_smoke.dialog_requests_check(requests, before, after)
+    assert result is ok
+    assert "UserData" in detail

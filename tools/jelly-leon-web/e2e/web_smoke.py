@@ -41,6 +41,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -81,6 +82,12 @@ CLIENT = {"Client": "Jelly Leon Web Smoketest", "Device": "CI", "DeviceId": "jlw
 REC_ROW = ".jlRecommendations"
 REC_TITLE = "Aanbevolen voor jou"
 HOME_SECTIONS = 10
+# Dialogen W-2 tot en met W-4 (S-G4-45): openen en sluiten schrijft niets, zeker geen kijkgegevens.
+REC_DIALOG_WAIT_MS = 15000
+REC_API = "/media/v1/recommendations/"
+HISTORY_WRITE = re.compile(
+    r"/(UserPlayedItems|PlayingItems|Sessions/Playing|UserFavoriteItems|PlayedItems|FavoriteItems)\b"
+    r"|/UserItems/[^/?]+/(UserData|Rating)|/Items/[^/?]+/Rating", re.IGNORECASE)
 # Ruim boven de time-out van 3 s van de rij: daarna staat de eindtoestand van de rij vast.
 REC_SETTLE_MS = 5000
 # Startschermsectie "Anime" (JLW-0004, B03-002): eigen sectie naast de tien upstream-secties, bron
@@ -441,6 +448,54 @@ def recommendations_check(page, expect_row: bool) -> tuple[bool, str]:
     return upstream == HOME_SECTIONS and rows.count() == 0, detail
 
 
+def user_data(api: Api, ids: dict) -> object:
+    """De kijkgegevens (UserData) van het testnummer voor de voor/na-vergelijking rond de dialogen."""
+    status, item = api.json("GET", f"/Items/{ids['item_id']}?userId={ids['admin_id']}", token=ids["token"])
+    return item.get("UserData") if status == 200 and isinstance(item, dict) else None
+
+
+def dialog_requests_check(requests: list[tuple[str, str]], before: object, after: object) -> tuple[bool, str]:
+    """Gebruik van de dialogen: schrijven alleen naar de eigen aanbevelings-API, geen verzoek naar een route voor
+    kijkgegevens en gelijke UserData voor en na (harde eis: de dialogen schrijven niets in de kijkgeschiedenis)."""
+    writes = [f"{method} {url}" for method, url in requests if method != "GET" and REC_API not in url]
+    history = [f"{method} {url}" for method, url in requests if HISTORY_WRITE.search(url)]
+    detail = (f"{len(requests)} verzoeken, schrijfverzoeken buiten de aanbevelings-API {len(writes)}, kijkgegevensroutes "
+              f"{len(history)}; UserData {'gelijk' if before == after else 'ANDERS'} voor en na")
+    return not writes and not history and before is not None and before == after, detail
+
+
+def dialogs_check(page) -> tuple[bool, str]:
+    """Opent "Aanbevelingen aanpassen" en, bij een koude start, "Wat kijk je graag?"; wist daarna na het intypen van WIS."""
+    row = f"#indexPage {REC_ROW}"
+    page.locator(f"{row} .jlRecommendationsAdjust").first.click()
+    page.locator(".jlSettingsDialog").wait_for(state="visible", timeout=REC_DIALOG_WAIT_MS)
+    page.locator(".jlSettingsDialog .jlForgetButton").wait_for(state="visible", timeout=REC_DIALOG_WAIT_MS)
+    forget_disabled = page.locator(".jlSettingsDialog .jlForgetButton").is_disabled()
+    steps = [f"aanpassen open, 'Wis mijn aanbevelingsgegevens' uitgeschakeld zonder WIS: {forget_disabled}"]
+    page.locator(".jlSettingsDialog .btnCancel").click()
+    page.locator(".jlSettingsDialog").wait_for(state="detached", timeout=REC_DIALOG_WAIT_MS)
+    cold = page.locator(f"{row} .jlRecommendationsColdStart")
+    if cold.count():
+        cold.first.click()
+        page.locator(".jlOnboardingDialog").wait_for(state="visible", timeout=REC_DIALOG_WAIT_MS)
+        page.locator(".jlOnboardingDialog .btnCancel").click()
+        page.locator(".jlOnboardingDialog").wait_for(state="detached", timeout=REC_DIALOG_WAIT_MS)
+        steps.append("koude start open en dicht")
+    else:
+        steps.append("geen koude start (kaart afwezig)")
+    # "Wis mijn aanbevelingsgegevens": pas na het intypen van WIS; raakt alleen de aanbevelingsgegevens.
+    page.locator(f"{row} .jlRecommendationsAdjust").first.click()
+    page.locator(".jlSettingsDialog .jlForgetInput").wait_for(state="visible", timeout=REC_DIALOG_WAIT_MS)
+    page.locator(".jlSettingsDialog .jlForgetInput").fill("WIS")
+    with page.expect_response(lambda r: r.url.endswith("/me/forget"), timeout=REC_DIALOG_WAIT_MS) as resp_info:
+        page.locator(".jlSettingsDialog .jlForgetButton").click()
+    forget_status = resp_info.value.status
+    steps.append(f"wissen na WIS: HTTP {forget_status}")
+    page.locator(".jlSettingsDialog .btnCancel").click()
+    page.locator(".jlSettingsDialog").wait_for(state="detached", timeout=REC_DIALOG_WAIT_MS)
+    return forget_disabled and forget_status == 200, "; ".join(steps)
+
+
 def anime_mock_handler(item_id: str):
     """Beantwoordt de sectieroute namens een plugin (alleen lokaal, bij --anime mock): één titel van de testserver."""
     body = json.dumps({
@@ -799,6 +854,22 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                 ok, detail = recommendations_check(page, expected == "rij")
                 report.add(f"{tag} startschermrij aanbevelingen "
                            f"{'zichtbaar' if expected == 'rij' else 'afwezig, secties als stock'}", ok, detail)
+            if expected == "rij":
+                seen: list[tuple[str, str]] = []
+
+                def record(request) -> None:
+                    seen.append((request.method, request.url))
+
+                before = user_data(api, ids)
+                page.on("request", record)
+                try:
+                    ok, detail = dialogs_check(page)
+                except PlaywrightError as exc:
+                    ok, detail = False, str(exc).splitlines()[0][:200]
+                page.remove_listener("request", record)
+                report.add(f"{tag} dialogen aanbevelingen openen, sluiten en wissen (W-3, W-4)", ok, detail)
+                ok, detail = dialog_requests_check(seen, before, user_data(api, ids))
+                report.add(f"{tag} dialogen schrijven niets in kijkgeschiedenis (voor/na)", ok, detail)
             anime = getattr(args, "anime", None)
             if anime is not None:
                 ok, detail = anime_check(page, anime == "mock")
@@ -836,6 +907,15 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                         shot(page, out, f"{prefix}-1440-details-kwaliteit", args.screenshots)
                 ok, detail = quality_console_check(messages)
                 report.add(f"{tag} detailpagina zonder consolefout (kwaliteitslabel)", ok, detail)
+            if expected == "rij":
+                # W-5 "Meer zoals dit": het upstream-blok blijft ongewijzigd in de detailpagina (hier niets gebouwd).
+                similar = page.locator("#similarCollapsible")
+                try:
+                    similar.wait_for(state="attached", timeout=REC_DIALOG_WAIT_MS)
+                except PlaywrightError:
+                    pass  # count() hieronder meldt dan 0
+                report.add(f"{tag} detailpagina: upstream-blok 'Meer zoals dit' aanwezig (W-5, ongewijzigd)",
+                           similar.count() == 1, f"#similarCollapsible: {similar.count()} (verborgen bij een muziekitem is upstream-gedrag)")
             play = page.locator("button.btnPlay:not(.hide)").first
             stream_status = 0
             try:
