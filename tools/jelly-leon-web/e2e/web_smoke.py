@@ -23,6 +23,9 @@ Stappen (elk met eigen resultaat in het rapport):
           Met --kwaliteit: het kwaliteitslabel op de detailpagina (JLW-0007, B03-057 W4): afwezig bij een stock-server
           (Q2 404) zonder consolefout; bij --kwaliteit mock beantwoordt de browser Q2 (alleen lokaal): label bij een
           bevinding, geen label bij 404 (onzichtbaar item, EX36), 403, 500, een ongeldig antwoord en label uit
+          Met --apparaatprofiel: rolbepaling, probe E2 en profieladvies E1 (JLW-0008, B03-065): bij afwezig (stock/uit)
+          geen E2-probe en ongewijzigd upstreamprofiel; bij mock (alleen lokaal) beperkende regel actief, onbevestigde
+          verruiming genegeerd, probe ≤ 64 KiB, terugval bij status 501 en officiële app zonder opt-in ongemoeid
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -109,6 +112,11 @@ BROWSER_NETWORK_LINE = "Failed to load resource"
 # Consolefouten die de stock-webclient 12.4 zelf op de detailpagina van het testnummer geeft (gemeten met
 # --modus stock --kwaliteit afwezig, S-G3-25): één per laden. Die tellen niet als fout van de fork-code.
 UPSTREAM_DETAIL_ERRORS = ("Cannot read properties of undefined (reading 'Name')",)
+# Apparaatprofiel (JLW-0008, B03-065): E1 GET /media/v1/devices/self/advice en E2 PUT /media/v1/devices/self/probe.
+DEVICE_ADVICE_GLOB = "**/media/v1/devices/self/advice*"
+DEVICE_PROBE_GLOB = "**/media/v1/devices/self/probe*"
+MAX_DEVICE_PROBE_BYTES = 65536
+DEVICE_PROFILE_FORBIDDEN_STORAGE_PREFIXES = ("jellyLeon.deviceProfile", "jl_device_profile", "jl_probe")
 
 
 def utc_now() -> str:
@@ -598,6 +606,254 @@ def quality_console_check(messages: list[tuple[str, str]]) -> tuple[bool, str]:
                         f"netwerkregels van de browser (4xx/5xx) {len(network)}")
 
 
+def device_advice_mock_handler(state: dict, seen_advice: list[dict]):
+    """Beantwoordt E1 namens module Devices (alleen lokaal, bij --apparaatprofiel mock)."""
+    def handle(route) -> None:
+        req = route.request
+        seen_advice.append({"method": req.method, "url": req.url})
+        mode = state.get("mode", "beperking")
+        if mode == "501":
+            route.fulfill(status=501, content_type="application/json", body=json.dumps({"code": "not_implemented"}))
+            return
+        if mode == "404":
+            route.fulfill(status=404, content_type="application/json", body=json.dumps({"code": "not_found"}))
+            return
+        if mode == "uit":
+            payload = {
+                "device_id": "jlw-smoke-device",
+                "advice_version": 1,
+                "advice_active": False,
+                "role": "jelly_leon_web",
+                "rules": [],
+                "options": {},
+                "probe_requested": True,
+            }
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(payload))
+            return
+        payload = {
+            "device_id": "jlw-smoke-device",
+            "advice_version": 1,
+            "advice_active": True,
+            "role": "jelly_leon_web",
+            "probe_requested": bool(state.get("probe_requested", True)),
+            "options": {
+                "supportsDolbyVision": True,
+                "supportsDts": False,
+                "maxAudioChannels": 2,
+            },
+            "rules": [
+                {
+                    "rule_id": "r-unconfirmed-enable",
+                    "kind": "enable",
+                    "scope": {},
+                    "effect": {"options": {"supportsDolbyVision": True}},
+                    "state": "voorgesteld",
+                    "source": "probe",
+                    "decided_role": None,
+                },
+                {
+                    "rule_id": "r-restrict-flac",
+                    "kind": "restrict",
+                    "scope": {"audio_codec": "flac"},
+                    "effect": {"direct_play": "deny"},
+                    "state": "actief",
+                    "source": "handmatig",
+                },
+            ],
+        }
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            headers={"ETag": '"jl-smoke-e1"'},
+            body=json.dumps(payload),
+        )
+
+    return handle
+
+
+def device_probe_mock_handler(seen_probes: list[dict]):
+    """Beantwoordt E2 namens module Devices (alleen lokaal, bij --apparaatprofiel mock)."""
+    def handle(route) -> None:
+        req = route.request
+        raw = req.post_data_buffer if req.post_data_buffer is not None else (req.post_data or "").encode("utf-8")
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            body = None
+        seen_probes.append({
+            "method": req.method,
+            "url": req.url,
+            "idempotency_key": req.headers.get("idempotency-key") or "",
+            "size_bytes": len(raw),
+            "body": body,
+        })
+        route.fulfill(status=202, content_type="application/json", body=json.dumps({"status": "opgenomen"}))
+
+    return handle
+
+
+def extract_audio_containers(url: str) -> list[str] | None:
+    """Leest DirectPlay-audiocontainers uit `GET /Audio/.../universal?...&Container=...`."""
+    if "/Audio/" not in url:
+        return None
+    parsed = urllib.parse.urlparse(url)
+    raw = urllib.parse.parse_qs(parsed.query).get("Container")
+    if not raw:
+        return None
+    return [part.strip().lower() for part in raw[0].split(",") if part.strip()]
+
+
+def _has_flac(containers: list[str]) -> bool:
+    return any(item == "flac" or item.startswith("flac|") for item in containers)
+
+
+def device_profile_absent_check(probe_reqs: list[dict], audio_urls: list[str], stream_status: int) -> tuple[bool, str]:
+    """Bij --apparaatprofiel afwezig (stock/uit): geen E2-probe en upstream-audiocontainers (met flac)."""
+    containers = extract_audio_containers(audio_urls[-1]) if audio_urls else None
+    has_flac = bool(containers and _has_flac(containers))
+    ok = len(probe_reqs) == 0 and has_flac and stream_status in (200, 206)
+    return ok, f"probes {len(probe_reqs)}, audiocontainers {len(containers or [])} (flac={has_flac}), stream HTTP {stream_status}"
+
+
+def device_profile_mock_check(layout: str, advice_reqs: list[dict], probe_reqs: list[dict],
+                              audio_urls: list[str], storage_keys: list[str]) -> tuple[bool, str]:
+    """Controleert rolbepaling, probe E2 (≤ 64 KiB, eenmalig, Idempotency-Key), beperking (`flac` uit) en opslag."""
+    advice_ok = (len(advice_reqs) >= 1
+                 and any("role=jelly_leon_web" in r.get("url", "") and "client_version=" in r.get("url", "")
+                         for r in advice_reqs))
+    probe = probe_reqs[0] if probe_reqs else {}
+    probe_body = probe.get("body") if isinstance(probe.get("body"), dict) else {}
+    client = probe_body.get("client") if isinstance(probe_body.get("client"), dict) else {}
+    probe_ok = (len(probe_reqs) == 1
+                and probe.get("method") == "PUT"
+                and bool(probe.get("idempotency_key"))
+                and 0 < int(probe.get("size_bytes") or 0) <= MAX_DEVICE_PROBE_BYTES
+                and bool(probe_body.get("suite_version"))
+                and client.get("role") == "jelly_leon_web"
+                and client.get("layout") == layout)
+
+    containers = extract_audio_containers(audio_urls[-1]) if audio_urls else None
+    has_wav = bool(containers and "wav" in containers)
+    has_flac = bool(containers and _has_flac(containers))
+    leaked_storage = [
+        k for k in storage_keys if any(k.startswith(p) for p in DEVICE_PROFILE_FORBIDDEN_STORAGE_PREFIXES)
+    ]
+
+    ok = advice_ok and probe_ok and has_wav and not has_flac and not leaked_storage
+    detail = (f"E1 {len(advice_reqs)}, E2 {len(probe_reqs)} (bytes {probe.get('size_bytes')}, layout {client.get('layout')}), "
+              f"audiocontainers {len(containers or [])}, wav={has_wav}, flac={has_flac}, opslaglek={len(leaked_storage)}")
+    return ok, detail
+
+
+def official_app_guard_check(device_reqs: list[str], audio_urls: list[str],
+                             expected_containers: tuple[str, ...] = ("wav", "flac|flac")) -> tuple[bool, str]:
+    """Officiële app zonder marker en zonder opt-in stuurt 0 verzoeken naar E1/E2 en houdt NativeShell-profiel gelijk."""
+    containers = extract_audio_containers(audio_urls[-1]) if audio_urls else None
+    ok = len(device_reqs) == 0 and tuple(containers or []) == expected_containers
+    return ok, f"E1/E2-verzoeken {len(device_reqs)}, audiocontainers={containers}"
+
+
+def run_device_profile_negative_checks(browser, layout: str, base: str, ids: dict, state: dict,
+                                       block_playback_reports: bool, report: Report, tag: str) -> None:
+    """Controleert E1-501-terugval en de officiële-app-beveiliging (zonder marker/opt-in) in schone browsercontexten."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    item_id = ids["item_id"]
+    details_url = f"{base}/web/#/details?id={item_id}&serverId={ids['server_id']}"
+
+    # 1. Negatieve casus E1 501: fallback naar upstreamprofiel (met flac), geen probe, afspelen start zonder paginafout.
+    err_ctx = new_context(browser, layout, viewport={"width": 1440, "height": 900},
+                          storage_state=state, block_playback_reports=block_playback_reports)
+    try:
+        err_advice: list[dict] = []
+        err_probes: list[dict] = []
+        err_audio_urls: list[str] = []
+        err_msgs: list[tuple[str, str]] = []
+        err_ctx.route(DEVICE_ADVICE_GLOB, device_advice_mock_handler({"mode": "501"}, err_advice))
+        err_ctx.route(DEVICE_PROBE_GLOB, device_probe_mock_handler(err_probes))
+        err_page = err_ctx.new_page()
+        err_page.set_default_timeout(30000)
+        err_page.on("request", lambda r: err_audio_urls.append(r.url) if f"/Audio/{item_id}/" in r.url else None)
+        err_page.on("console", lambda m: err_msgs.append((m.type, m.text)))
+        err_page.on("pageerror", lambda e: err_msgs.append(("pageerror", str(e))))
+        err_page.goto(details_url, wait_until="domcontentloaded")
+        play = err_page.locator("button.btnPlay:not(.hide)").first
+        stream_status = 0
+        try:
+            play.wait_for(state="visible", timeout=30000)
+            with err_page.expect_response(lambda r: f"/Audio/{item_id}/" in r.url, timeout=30000) as resp_info:
+                play.click()
+            stream_status = resp_info.value.status
+        except PlaywrightError:
+            stream_status = 0
+        containers = extract_audio_containers(err_audio_urls[-1]) if err_audio_urls else None
+        console_ok, console_detail = quality_console_check(err_msgs)
+        ok = (len(err_advice) >= 1 and len(err_probes) == 0 and bool(containers and _has_flac(containers))
+              and stream_status in (200, 206) and console_ok)
+        report.add(f"{tag} apparaatprofiel E1 501: veilige terugval naar upstream en afspelen start",
+                   ok, f"E1 {len(err_advice)}, E2 {len(err_probes)}, flac={bool(containers and _has_flac(containers))}, "
+                       f"stream HTTP {stream_status}; {console_detail}")
+    finally:
+        err_ctx.close()
+
+    # 2. Negatieve casus NativeShell zonder marker en zonder opt-in: nul E1/E2-verzoeken, profiel bytegelijk.
+    app_ctx = new_context(browser, layout, viewport={"width": 1440, "height": 900},
+                          storage_state=state, block_playback_reports=block_playback_reports)
+    try:
+        native_layout = LAYOUTS[layout] or "experimental"
+        app_ctx.add_init_script(f"""
+            window.NativeShell = {{
+                getPlugins: function () {{ return []; }},
+                AppHost: {{
+                    init: function () {{ return Promise.resolve(); }},
+                    supports: function () {{ return false; }},
+                    getDefaultLayout: function () {{ return {json.dumps(native_layout)}; }},
+                    getDeviceProfile: function () {{
+                        return {{
+                            DirectPlayProfiles: [
+                                {{ Container: 'wav', Type: 'Audio' }},
+                                {{ Container: 'flac', Type: 'Audio', AudioCodec: 'flac' }}
+                            ],
+                            CodecProfiles: [],
+                            SubtitleProfiles: [],
+                            TranscodingProfiles: [
+                                {{ Container: 'mp3', Type: 'Audio', Protocol: 'http', Context: 'Streaming', AudioCodec: 'mp3' }}
+                            ]
+                        }};
+                    }}
+                }}
+            }};
+        """)
+        device_reqs: list[str] = []
+        app_audio_urls: list[str] = []
+
+        def on_req(req) -> None:
+            if "/media/v1/devices/self/" in req.url:
+                device_reqs.append(req.url)
+            if f"/Audio/{item_id}/" in req.url:
+                app_audio_urls.append(req.url)
+
+        app_page = app_ctx.new_page()
+        app_page.set_default_timeout(30000)
+        app_page.on("request", on_req)
+        app_page.goto(details_url, wait_until="domcontentloaded")
+        play = app_page.locator("button.btnPlay:not(.hide)").first
+        stream_status = 0
+        try:
+            play.wait_for(state="visible", timeout=30000)
+            with app_page.expect_response(lambda r: f"/Audio/{item_id}/" in r.url, timeout=30000) as resp_info:
+                play.click()
+            stream_status = resp_info.value.status
+        except PlaywrightError:
+            stream_status = 0
+        guard_ok, guard_detail = official_app_guard_check(device_reqs, app_audio_urls)
+        report.add(f"{tag} apparaatprofiel officiële app zonder opt-in: 0 E1/E2-verzoeken, profiel ongewijzigd",
+                   guard_ok and stream_status in (200, 206),
+                   f"stream HTTP {stream_status}; {guard_detail}")
+    finally:
+        app_ctx.close()
+
+
 def legacy_auth_phase(api: Api, report: Report, token: str, admin_id: str) -> None:
     """12.x zet EnableLegacyAuthorization standaard uit (BG-01: blijft uit). De webclient gebruikt alleen
     `Authorization: MediaBrowser … Token=…`; de oude vormen moeten geweigerd worden, de nieuwe moet werken."""
@@ -813,7 +1069,23 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
             quality_state = {"mode": QUALITY_SCENARIOS[0]}
             if quality == "mock":
                 context.route(QUALITY_GLOB, quality_mock_handler(ids["item_id"], quality_state))
+            device_profile = getattr(args, "device_profile", None)
+            dp_state = {"mode": "beperking", "probe_requested": True}
+            dp_advice_reqs: list[dict] = []
+            dp_probe_reqs: list[dict] = []
+            dp_audio_urls: list[str] = []
+            if device_profile == "mock":
+                context.route(DEVICE_ADVICE_GLOB, device_advice_mock_handler(dp_state, dp_advice_reqs))
+                context.route(DEVICE_PROBE_GLOB, device_probe_mock_handler(dp_probe_reqs))
             page = context.new_page()
+            if device_profile is not None:
+                def track_device_profile_req(req) -> None:
+                    if device_profile == "afwezig" and "/media/v1/devices/self/probe" in req.url:
+                        dp_probe_reqs.append({"method": req.method, "url": req.url})
+                    if f"/Audio/{ids['item_id']}/" in req.url:
+                        dp_audio_urls.append(req.url)
+
+                page.on("request", track_device_profile_req)
             page.set_default_timeout(30000)
 
             page.goto(f"{base}/web/", wait_until="domcontentloaded")
@@ -890,7 +1162,7 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
 
             item_id = ids["item_id"]
             messages: list[tuple[str, str]] = []
-            if quality is not None:
+            if quality is not None or device_profile is not None:
                 page.on("console", lambda m: messages.append((m.type, m.text)))
                 page.on("pageerror", lambda e: messages.append(("pageerror", str(e))))
             page.goto(f"{base}/web/#/details?id={item_id}&serverId={ids['server_id']}", wait_until="domcontentloaded")
@@ -928,6 +1200,24 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                 report.facts[f"afspelen_fout_{layout}"] = str(exc).splitlines()[0][:200]
             report.add(f"{tag} detailpagina → afspelen start een stream", stream_status in (200, 206),
                        f"GET /Audio/<id>/… → HTTP {stream_status} (verwacht 200/206)")
+            if device_profile == "afwezig":
+                ok, detail = device_profile_absent_check(dp_probe_reqs, dp_audio_urls, stream_status)
+                report.add(f"{tag} apparaatprofiel afwezig (stock/uit): geen E2-probe, upstreamprofiel", ok, detail)
+                ok, detail = quality_console_check(messages)
+                report.add(f"{tag} detailpagina zonder consolefout (apparaatprofiel)", ok, detail)
+            elif device_profile == "mock":
+                deadline = time.monotonic() + 5.0
+                while not dp_probe_reqs and time.monotonic() < deadline:
+                    page.wait_for_timeout(100)
+                dp_storage_keys = page.evaluate(
+                    "() => Object.keys(window.localStorage).concat(Object.keys(window.sessionStorage))"
+                )
+                ok, detail = device_profile_mock_check(layout, dp_advice_reqs, dp_probe_reqs, dp_audio_urls, dp_storage_keys)
+                report.add(f"{tag} apparaatprofiel (mock E1/E2): beperking actief, probe <= 64 KiB, geen persistente meting",
+                           ok, detail)
+                ok, detail = quality_console_check(messages)
+                report.add(f"{tag} apparaatprofiel zonder consolefout", ok, detail)
+                run_device_profile_negative_checks(browser, layout, base, ids, state, block_playback_reports, report, tag)
             context.close()
 
             kid_context = new_context(browser, layout, viewport={"width": 1440, "height": 900},
@@ -999,6 +1289,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--kwaliteit", dest="quality", choices=("afwezig", "mock"), default=None,
                         help="afwezig: geen kwaliteitslabel (stock-server, Q2 404) en geen consolefout; "
                              "mock: Q2 wordt in de browser beantwoord (alleen lokaal, B03-057 W4)")
+    parser.add_argument("--apparaatprofiel", dest="device_profile", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: geen E2-probe, upstreamprofiel bij stock-server/uit; "
+                             "mock: E1/E2 in browser beantwoord + 501/NativeShell-controles (alleen lokaal, B03-065)")
     parser.add_argument("--layouts", default="modern,legacy",
                         help="browserdeel per layout, kommagescheiden (modern = 12.x-standaard, legacy = desktop-legacy)")
     return parser

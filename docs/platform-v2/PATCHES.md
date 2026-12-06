@@ -38,6 +38,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0005 | CLAUDE.md met repo-specifieke kennis | documentatie (geen code) | actief |
 | JLW-0006 | Haak H-SYNCPLAY-MENU: extra items in het SyncPlay-menu (Modern) | haak (één import en één aanroep, render-slot) | actief |
 | JLW-0007 | Haak H-ITEMDETAILS: kwaliteitslabel op de detailpagina | haak (één import en één aanroep) | actief |
+| JLW-0008 | Haak H-DEVICEPROFILE: rolbepaling, capability-probe en profieladvies | haak (één import en één aanroep) | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -130,6 +131,22 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Test | `src/jelly-leon/quality/itemDetailsHook.test.ts` (plaatsing: precies één import en één niet-ge-awaite aanroep in `reloadFromItem`, faalt zonder deze patch; de echte haakmodule met de echte tabelregel geeft de context door en keert terug als de handler gooit of afwijst). `src/jelly-leon/quality/itemLabel.test.ts` (label voor beheerder en gebruiker, alle negatieve antwoorden zonder label en zonder consolefout, alleen het item-ID in het verzoek, herladen en een trager eerder antwoord, tekst in plaats van HTML). Browser: `tools/jelly-leon-web/e2e/web_smoke.py --kwaliteit afwezig` (stock-server, Q2 404: geen label, geen fout van de paginacode) en `--kwaliteit mock` (de browser beantwoordt Q2: label bij een bevinding; geen label bij 404, 403, 500, een ongeldig antwoord en label uit; Modern en Legacy); proeven van de controle in `tools/jelly-leon-web/tests/test_web_smoke_quality.py`. Ankercontrole UG-WEB-1 t/m UG-WEB-3 (haakpunt) en UG-WEB-20 (plek van het label, `.itemMiscInfo-secondary` in `index.html`) in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream `reloadFromItem` (naam, parameters of de aanroep `renderTrackSelections`) of de sjabloonregel `.itemMiscInfo-secondary`, dan geeft de herbasis een conflict of faalt UG-WEB-1 (signatuur van `reloadFromItem`) of UG-WEB-20 (`.itemMiscInfo-secondary` in `index.html`); zonder `.itemMiscInfo-secondary` toont de handler geen label (de pagina blijft werken). |
 
+## JLW-0008 — Haak H-DEVICEPROFILE: rolbepaling, capability-probe en profieladvies
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-06 (S-G4-21, golf 4; BG-26: officiële apps standaard ongewijzigd upstream, advies alleen na opt-in) |
+| B03-taak | B03-065 (webdeel 1: rolbepaling, probe E2 en profieladvies E1 samenvoegen), JLT-42 (deel web), JLT-48 (deel webprofiel) |
+| Doel | `getDeviceProfile` bepaalt de clientrol (`jelly_leon_web`, `jelly_leon_app` met `jellyLeonBuild === true`, of `official_app_serverweb`), haalt het profieladvies op via `GET /media/v1/devices/self/advice` (E1, ETag-cache in geheugen), voert hooguit eenmaal per clientversie een capability-probe uit (≤ 2 s, ≤ 64 KiB naar `PUT /media/v1/devices/self/probe`, E2) en voegt uitsluitend bevestigde en beperkende regels samen met het upstream-profiel. |
+| Bestanden | `src/components/apphost.js` |
+| Wijziging | Eén import (`import { jlHook } from 'jelly-leon/hooks';`) en één aanroep `jlHook('deviceProfile', { item, profileBuilder, buildProfile, nativeShell: window.NativeShell, appVersion: __PACKAGE_JSON_VERSION__ })` in `function getDeviceProfile(item)`, die zowel het browserpad (`profileBuilder(getBaseProfileOptions(item))`) als het pad via `window.NativeShell.AppHost.getDeviceProfile` dekt terwijl de daaropvolgende instellingen (`maxVideoWidth`, voorkeurscodecs) ongewijzigd blijven. De handler staat in `src/jelly-leon/deviceProfile/deviceProfileHook.ts` (dynamische import via de haakmodule) met modules voor rolbepaling (`role.ts`), probe (`probe.ts`), samenvoegen (`merge.ts`), API (`api.ts`) en teksten (`strings.ts`). |
+| Foutgrens | `Promise.resolve().then(() => jlHook(...)).catch(() => undefined)` in `apphost.js` plus `try/catch` in `jlHook`: bij een onbekende haaknaam, mislukte import, fout in de handler, module uit (`advice_active: false`), 404/501/503 of time-out op E1 (1,5 s) valt `getDeviceProfile` direct terug op `buildProfile()`, wat byte-gelijk het ongewijzigde upstream-profiel levert. Een officiële app zonder marker `jellyLeonBuild` en zonder opt-in (E8b uit) keert direct terug zonder enig verzoek naar E1 of E2 en laat `profileBuilder()` ongewijzigd. |
+| Waarom geen plugin/configuratie | Stap 1-3 (server, upstream-plugin, `config.json`): jellyfin-web 12.x kent geen uitbreidingspunt of hook rond `appHost.getDeviceProfile` en `browserDeviceProfile.js`. Een webplugin via `config.json` kan de `builderOpts` (`supportsHdr10`, `supportsDolbyVision`, `supportsDts`, `supportsTrueHd`, `enablePgsRender`) en `CodecProfiles`/`DirectPlayProfiles` niet vóór `PlaybackInfo` aanpassen zonder één aanroep in `getDeviceProfile`. |
+| Upstream-PR-kans | Klein: upstream heeft geen haaksysteem voor apparaatprofielen. |
+| Test | `src/jelly-leon/deviceProfile/deviceProfileHook.test.ts` (echte `appHost.getDeviceProfile` en echte haakmodule; byte-gelijk aan upstream bij module uit, bij nagebootste `NativeShell` zonder marker en zonder opt-in met 0 verzoeken aan E1/E2, bij 404/501/time-out en bij een geforceerde fout; herkenning `jellyLeonBuild === true`; `probe_requested` eenmaal per clientversie). `src/jelly-leon/deviceProfile/merge.test.ts` (beperkende regels, bevestigde vs. onbevestigde verruiming, negatief c). `src/jelly-leon/deviceProfile/probe.test.ts` (MediaCapabilities/matchMedia/canPlayType/AudioContext, time-out ≤ 2 s, weigering > 64 KiB, negatief e). `src/jelly-leon/deviceProfile/role.test.ts` (rolbepaling en opt-in). Browser: `tools/jelly-leon-web/e2e/web_smoke.py --apparaatprofiel afwezig|mock` (`tests/test_web_smoke_device_profile.py`). Ankercontrole UG-WEB-10 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream de signatuur of opzet van `function getDeviceProfile(item)` of `window.NativeShell.AppHost.getDeviceProfile`, dan faalt UG-WEB-10 of geeft de herbasis een conflict; de omhulling `buildProfile` en de haakaanroep moeten dan mee. |
+
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 
 Herbeoordeeld op v12.4 (2026-11-09). De haakpunten staan met een sync-blokkerende ankercontrole in
@@ -141,7 +158,7 @@ De haakmodule bestaat nu (stap S-G1-60, B03-017 webdeel): `src/jelly-leon/hooks/
 handler opzoeken in een eigen tabel, laden met een dynamische `import()`, aanroepen binnen `try/catch`; een onbekende
 naam, een mislukte import of een fout in de handler laat de aanroeper altijd staan) en
 `src/jelly-leon/hooks/JlHookSlot.tsx` (render-slot met een eigen error boundary). De eerste geplaatste haak is H-HOME
-(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24) en H-ITEMDETAILS (JLW-0007, S-G3-25); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
+(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25) en H-DEVICEPROFILE (JLW-0008, S-G4-21); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
 regel `JLW-NNNN` in dit register.
 
 | Werknaam (bouwplan §10.11) | P0-planning | Upstream-bestand op v12.4 (haak) | Voor | Herbeoordeling 12.x |
@@ -151,7 +168,7 @@ regel `JLW-NNNN` in dit register.
 | H-PLAYBACKINFO | "JLW-0003" in `src/components/playerstats/playerstats.js` | idem, functie `getTranscodingStats` (na het blok `TranscodingInfo.TranscodeReasons`) | B03-004/005, F5 W2 | De uitgecommentarieerde regel `HardwareAccelerationType` uit 10.11 bestaat in v12.4 niet meer (gemeten); de haak komt aan het eind van de sessiestatistieken. |
 | H-HOME | — | `src/components/homesections/homesections.js` (`export function loadSections`) | F2 startschermrij | Gedeeld door beide layouts. Geplaatst als JLW-0004. |
 | H-SYNCPLAY-MENU | — | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` | F1 W1 | Alleen Modern tenzij BG-14. Geplaatst als JLW-0006. |
-| H-DEVICEPROFILE | — | `src/components/apphost.js` (`function getDeviceProfile`) | F5 probe/advies | Dekt browserpad en NativeShell. |
+| H-DEVICEPROFILE | — | `src/components/apphost.js` (`function getDeviceProfile`) | F5 probe/advies | Dekt browserpad en NativeShell. Geplaatst als JLW-0008 (S-G4-21). |
 | H-SKIPTEXT | — | `src/components/playback/skipsegment.ts` (`setButtonText`) | F6 knopteksten | — |
 | H-SEGACTION | — | `src/apps/legacy/features/playback/utils/mediaSegmentSettings.ts` (`DEFAULT_ACTIONS`, `getMediaSegmentAction`) | F6 Recap-standaard | Schrijft niets. |
 | H-SYNCPLAY-SKIP | — | `src/apps/legacy/features/playback/utils/mediaSegmentManager.ts` (`skipSegment`) | F6/F1 groepsskip | — |

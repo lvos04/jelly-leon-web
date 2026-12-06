@@ -268,5 +268,45 @@
     "opmerking": "deel web; clientmatrix en Hub-kaart volgen in golf 4",
     "repo": "jelly-leon-web",
     "bijgewerkt": "2026-12-03"
+  },
+  {
+    "id": "B03-065",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel 1 (S-G4-21): core-patch JLW-0008 (haak H-DEVICEPROFILE in src/components/apphost.js, function getDeviceProfile(item), anker UG-WEB-10 behouden; dekt browserpad profileBuilder en NativeShell.AppHost.getDeviceProfile met foutgrens) en module src/jelly-leon/deviceProfile/{deviceProfileHook,role,api,probe,merge,strings,types}.ts via haak 'deviceProfile' in src/jelly-leon/hooks/index.ts. 23 nieuwe vitest-proeven (role.test.ts, probe.test.ts, merge.test.ts, deviceProfileHook.test.ts; totaal 398/398 vitest-proeven behaald): (a) advice_active: false laat profiel ongewijzigd en start geen probe; (b) NativeShell zonder eigen jellyLeonBuild === true en zonder opt-in (E8b uit) verstuurt 0 verzoeken naar E1/E2 en laat upstreamprofiel bytegelijk; (c) onbevestigde verruimende enable-regels en losse verruimingsopties genegeerd, bevestigde verruiming (bevestigd/actief + user/admin) alleen toegepast als restrict niet wint; (d) 404/501/503/ongeldige JSON/time-out (1,5 s) vallen terug op ongewijzigd upstreamprofiel; (e) probe ≤ 2 s, eenmaal per clientversie, Idempotency-Key en weigering > 64 KiB zonder verzoek; (f) foutgrens in jlHook/apphost levert ongewijzigd upstreamprofiel; ETag-cache in geheugen (geen persistente opslag voor metingen) geleegd bij uit- en inloggen. 3 nieuwe tooltests in tools/jelly-leon-web/tests/test_web_smoke_device_profile.py (totaal 315/315 pytest). Browser (Chromium + officiële serverimage 12.4 op digest, Modern en Legacy): web_smoke.py --modus fork --apparaatprofiel mock 55/55 (E1/E2 5467 B, beperking actief, E1-501 terugval en NativeShell zonder opt-in 0 verzoeken), --modus fork --apparaatprofiel afwezig 51/51 en --modus stock --apparaatprofiel afwezig 45/45.",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): echte module Devices (E1/E2) op de NAS; NIET GEVALIDEERD (hardware): echte tv's, telefoons, Android TV en officiële apps.",
+    "opmerking": "Alleen het webdeel in jelly-leon-web (rolbepaling, probe E2, profieladvies E1 samenvoegen). Clientbeheer-UI (E8b opt-in en apparaatoverzicht) volgt in W5/W6 en echte NAS-serverkoppeling buiten deze taak.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-06"
+  },
+  {
+    "id": "JLT-42",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-G4-21): capability-probe (src/jelly-leon/deviceProfile/probe.ts) met MediaCapabilities, matchMedia, canPlayType, Canvas2D en AudioContext, afgekapt op ≤ 2 s en geweigerd boven 64 KiB, eenmaal per clientversie naar PUT /media/v1/devices/self/probe (E2) met Idempotency-Key. Bewezen in probe.test.ts, deviceProfileHook.test.ts en Chromium-smoketest web_smoke.py --modus fork --apparaatprofiel mock (55/55 stappen in Modern en Legacy, probe 5467 B met role=jelly_leon_web en juiste layout).",
+    "blokkade": "NIET GEVALIDEERD (hardware): echte browsermatrix op doelapparaten (tv-browsers, WebKit, Android en telefoons).",
+    "opmerking": "Alleen Chromium-headless in simulator en jsdom-unit-tests; overige browsers/toestellen volgen bij apparaatvalidatie.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-06"
+  },
+  {
+    "id": "JLT-48",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-G4-21): rolbepaling en samenvoeging van profieladvies E1 (role.ts, merge.ts, deviceProfileHook.ts, haak JLW-0008 in src/components/apphost.js). Officiële app (NativeShell zonder eigen booleaanse eigenschap jellyLeonBuild === true en zonder opt-in) verstuurt 0 verzoeken naar E1/E2 en behoudt exact het upstreamprofiel; eigen app (jellyLeonBuild === true) gebruikt rol jelly_leon_app; browser gebruikt jelly_leon_web. Bewezen in role.test.ts, merge.test.ts, deviceProfileHook.test.ts en web_smoke.py --modus fork --apparaatprofiel mock (55/55) en --apparaatprofiel afwezig (51/51) in Modern en Legacy.",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): koppeling met echte module Devices (E1/E2) op de NAS; NIET GEVALIDEERD (hardware): echte officiële apps en tv-clients.",
+    "opmerking": "Alleen het webprofiel- en NativeShell-contractdeel; clientmatrix en echte server volgen buiten deze lokale simulatorstap.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-06"
+  },
+  {
+    "id": "JLT-49",
+    "status": "Geblokkeerd",
+    "validatie": "NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-G4-21): het webcontract voor herkenning van de eigen Android TV-app via NativeShell.jellyLeonBuild === true is vastgelegd en getest in src/jelly-leon/deviceProfile/role.test.ts en deviceProfileHook.test.ts, maar het fysieke Android TV-apparaat en de echte NativeShell-app zijn lokaal niet aanwezig.",
+    "blokkade": "NIET GEVALIDEERD (hardware): fysiek Android TV-toestel en echte NativeShell-app ontbreken lokaal; NIET GEVALIDEERD (echte NAS): echte server-combinatie op de NAS niet aanwezig in deze lokale stap.",
+    "opmerking": "Staat vast op Geblokkeerd met volledige verantwoording tot fysieke Android TV- en NAS-validatie plaatsvindt.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-06"
   }
 ]

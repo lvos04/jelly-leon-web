@@ -7,6 +7,7 @@ import globalize from '../lib/globalize';
 import profileBuilder from '../scripts/browserDeviceProfile';
 import { AppFeature } from 'constants/appFeature';
 import { LayoutMode } from 'constants/layoutMode';
+import { jlHook } from 'jelly-leon/hooks';
 
 const appName = 'Jellyfin Web';
 
@@ -49,15 +50,18 @@ function getBaseProfileOptions(item) {
 }
 
 function getDeviceProfile(item) {
-    return new Promise(function (resolve) {
-        let profile;
+    const buildProfile = (builder = profileBuilder) => (window.NativeShell ?
+        window.NativeShell.AppHost.getDeviceProfile(builder, __PACKAGE_JSON_VERSION__) :
+        builder(getBaseProfileOptions(item)));
 
-        if (window.NativeShell) {
-            profile = window.NativeShell.AppHost.getDeviceProfile(profileBuilder, __PACKAGE_JSON_VERSION__);
-        } else {
-            const builderOpts = getBaseProfileOptions(item);
-            profile = profileBuilder(builderOpts);
-        }
+    return Promise.resolve().then(() => jlHook('deviceProfile', {
+        item,
+        profileBuilder,
+        buildProfile,
+        nativeShell: window.NativeShell,
+        appVersion: __PACKAGE_JSON_VERSION__
+    })).catch(() => undefined).then((hookedProfile) => {
+        const profile = hookedProfile || buildProfile();
 
         const maxVideoWidth = appSettings.maxVideoWidth();
         const maxTranscodingVideoWidth = maxVideoWidth < 0 ? appHost.screen()?.maxAllowedWidth : maxVideoWidth;
@@ -118,7 +122,7 @@ function getDeviceProfile(item) {
             });
         }
 
-        resolve(profile);
+        return profile;
     });
 }
 
