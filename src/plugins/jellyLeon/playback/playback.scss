@@ -1,0 +1,32 @@
+// Jelly Leon: kwaliteitslabel in de OSD (W1) en knoppen in de terugvalmelding (W3); upstream-stijl, geen eigen kleuren
+// behalve grijs voor "Kwaliteit onbekend" (nooit groen).
+.jlPlaybackQuality {
+    position: fixed;
+    top: 5em;
+    right: 1.5em;
+    z-index: 10000;
+    padding: 0.3em 0.8em;
+    border: 0;
+    border-radius: 1em;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font: inherit;
+    font-size: 90%;
+    cursor: pointer;
+}
+
+.jlPlaybackQuality-unknown {
+    color: #bbb;
+}
+
+.jlFallbackToast {
+    position: fixed;
+    bottom: 1em;
+    left: 1em;
+    z-index: 9999999;
+    max-width: 32em;
+}
+
+.jlFallbackToast-button {
+    margin: 0.5em 1em 0 0;
+}

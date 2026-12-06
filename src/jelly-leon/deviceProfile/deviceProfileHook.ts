@@ -212,6 +212,17 @@ export default async function deviceProfileHook(ctx: DeviceProfileHookContext): 
     });
 }
 
+/**
+ * S-G4-22: antwoordde E1 op deze server (module Devices bereikbaar)? De afspeelplugin stuurt anders niets naar E3, E4
+ * of E5. Een officiële app zonder opt-in vraagt E1 nooit en krijgt hier dus `false`.
+ */
+export function adviceAnsweredFor(serverId: string): boolean {
+    for (const key of adviceCache.keys()) {
+        if (key.startsWith(`${serverId}:`)) return true;
+    }
+    return false;
+}
+
 export async function waitForPendingProbes(): Promise<void> {
     if (pendingProbes.size > 0) {
         await Promise.all(Array.from(pendingProbes));

@@ -26,6 +26,10 @@ Stappen (elk met eigen resultaat in het rapport):
           Met --apparaatprofiel: rolbepaling, probe E2 en profieladvies E1 (JLW-0008, B03-065): bij afwezig (stock/uit)
           geen E2-probe en ongewijzigd upstreamprofiel; bij mock (alleen lokaal) beperkende regel actief, onbevestigde
           verruiming genegeerd, probe ≤ 64 KiB, terugval bij status 501 en officiële app zonder opt-in ongemoeid
+          Met --afspelen: de afspeelplugin `jellyLeon/playback` (S-G4-22, terugval_proef.py) met een zelfgemaakte
+          testfilm: bij afwezig (stock of plugin niet in config.json) geen verzoek naar E3/E4/E5; bij mock (alleen
+          lokaal) hangt Direct Play, valt de speler terug naar omzetten en wordt de hele terugval gemeten (JLT-41, n en
+          p95 ≤ 12 s), met melding, OSD-label, Playback Info, E4 zonder titel, pauzeren/spoelen en module uit
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -41,6 +45,7 @@ Een omgevingsfout geeft nooit een rapport met resultaat "geslaagd": de ontbreken
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import os
@@ -1263,6 +1268,24 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
 
 # --------------------------------------------------------------------------------------------- hoofdprogramma
 
+def playback_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
+    """--afspelen: testfilm in een eigen bibliotheek, daarna de afspeelproef per layout (terugval_proef.py)."""
+    import terugval_proef  # noqa: PLC0415 - alleen nodig bij --afspelen
+
+    film_id = terugval_proef.films_library(api, report, ids["token"], ids["admin_id"], args.scan_timeout)
+    if not film_id:
+        return
+    status, item = api.json("GET", f"/Items/{film_id}?userId={ids['admin_id']}", token=ids["token"])
+    film_name = item.get("Name", "") if status == 200 and isinstance(item, dict) else ""
+    for layout in args.layouts:
+        try:
+            terugval_proef.playback_phase(base, args, report, creds, ids, film_id, film_name, layout)
+        except Exception as exc:  # noqa: BLE001 - elke browserfout is een mislukte stap
+            report.add(f"[{layout.capitalize()}] afspeelproef zonder onverwachte fout", False,
+                       f"{type(exc).__name__}: {str(exc).splitlines()[0][:300]}")
+    terugval_proef.summary(report)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Web-client-smoketest (headless Chromium, officiële serverimage).")
     parser.add_argument("--modus", dest="mode", choices=("fork", "stock"), default="fork")
@@ -1292,6 +1315,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--apparaatprofiel", dest="device_profile", choices=("afwezig", "mock"), default=None,
                         help="afwezig: geen E2-probe, upstreamprofiel bij stock-server/uit; "
                              "mock: E1/E2 in browser beantwoord + 501/NativeShell-controles (alleen lokaal, B03-065)")
+    parser.add_argument("--afspelen", dest="playback", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: testfilm speelt zonder verzoek naar E3/E4/E5 (stock of plugin niet geladen); "
+                             "mock: afspeelplugin geladen, Direct Play hangt, terugval gemeten (JLT-41, alleen fork)")
+    parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
+                        help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
                         help="browserdeel per layout, kommagescheiden (modern = 12.x-standaard, legacy = desktop-legacy)")
     return parser
@@ -1315,6 +1343,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.expected_version is None:
         baseline = json.loads((REPO_ROOT / "tools/jelly-leon-web/baseline.json").read_text(encoding="utf-8"))
         args.expected_version = baseline["upstream_version"]
+    if args.playback == "mock" and args.mode != "fork":
+        print("FOUT: --afspelen mock kan alleen met --modus fork (de stock-webclient heeft geen afspeelplugin)", file=sys.stderr)
+        return 3
+    if args.playback and (args.url or args.fallback_runs < 1):
+        print("FOUT: --afspelen vraagt een eigen server (geen --url) en --terugval-runs ≥ 1", file=sys.stderr)
+        return 3
     if args.mode == "fork" and not args.url and not (args.dist / "index.html").is_file():
         print(f"FOUT: {args.dist}/index.html ontbreekt; draai eerst npm run build:production", file=sys.stderr)
         return 3
@@ -1342,6 +1376,11 @@ def main(argv: list[str] | None = None) -> int:
         if not args.url:
             try:
                 dirs = prepare_dirs(work)
+                if args.playback:
+                    import terugval_proef  # noqa: PLC0415 - alleen nodig bij --afspelen
+
+                    film = terugval_proef.make_film(work / "films", args.image, dirs.user)
+                    dirs = dataclasses.replace(dirs, films=film.parents[1])
                 start_server(args, dirs, container)
             except (RuntimeError, FileNotFoundError) as exc:
                 print(f"FOUT: server starten mislukt: {exc}", file=sys.stderr)
@@ -1354,6 +1393,8 @@ def main(argv: list[str] | None = None) -> int:
                 report.facts["layouts"] = args.layouts
                 for layout in args.layouts:
                     ui_phase(base, args, report, creds, ids, layout=layout, api=api)
+                if args.playback:
+                    playback_part(api, args, report, creds, ids, base)
             except ImportError:
                 print("FOUT: playwright ontbreekt (pip install -r tools/jelly-leon-web/requirements-dev.txt)", file=sys.stderr)
                 report.add("browserdeel uitgevoerd", False, "playwright ontbreekt: browserstappen niet uitgevoerd")

@@ -39,6 +39,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0006 | Haak H-SYNCPLAY-MENU: extra items in het SyncPlay-menu (Modern) | haak (één import en één aanroep, render-slot) | actief |
 | JLW-0007 | Haak H-ITEMDETAILS: kwaliteitslabel op de detailpagina | haak (één import en één aanroep) | actief |
 | JLW-0008 | Haak H-DEVICEPROFILE: rolbepaling, capability-probe en profieladvies | haak (één import en één aanroep) | actief |
+| JLW-0009 | Haak H-PLAYBACKINFO: blok "Jelly Leon" in Playback Info | haak (één import en één aanroep) | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -149,6 +150,22 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Test | `src/jelly-leon/deviceProfile/deviceProfileHook.test.ts` (echte `appHost.getDeviceProfile` en echte haakmodule; byte-gelijk aan upstream bij module uit, bij nagebootste `NativeShell` zonder marker en zonder opt-in met 0 verzoeken aan E1/E2, bij 404/501/time-out en bij een geforceerde fout; herkenning `jellyLeonBuild === true`; `probe_requested` eenmaal per clientversie). `src/jelly-leon/deviceProfile/merge.test.ts` (beperkende regels, bevestigde vs. onbevestigde verruiming, negatief c). `src/jelly-leon/deviceProfile/probe.test.ts` (MediaCapabilities/matchMedia/canPlayType/AudioContext, time-out ≤ 2 s, weigering > 64 KiB, negatief e). `src/jelly-leon/deviceProfile/role.test.ts` (rolbepaling en opt-in). Browser: `tools/jelly-leon-web/e2e/web_smoke.py --apparaatprofiel afwezig|mock` (`tests/test_web_smoke_device_profile.py`). Ankercontrole UG-WEB-10 in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream de signatuur of opzet van `function getDeviceProfile(item)` of `window.NativeShell.AppHost.getDeviceProfile`, dan faalt UG-WEB-10 of geeft de herbasis een conflict; de omhulling `buildProfile` en de haakaanroep moeten dan mee. |
 
+## JLW-0009 — Haak H-PLAYBACKINFO: blok "Jelly Leon" in Playback Info
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-06 (S-G4-22, golf 4) |
+| B03-taak | B03-065 (webdeel 2: uitleg bij de afspeelbeslissing), B03-067 (kwaliteitslabel en uitleg), JLT-47 (webdeel) |
+| Doel | Playback Info toont na de upstream-regels een blok "Jelly Leon" uit `GET /media/v1/playback/sessions/{playSessionId}/explain` (E5, W2): rol van de client, methode, terugval, redenen, toegepaste regels, node, routering en werkklasse (alleen bij omzetten), geluid, ondertitels en bandbreedte. Alleen uitleg: de afspeelbeslissing verandert niet. |
+| Bestanden | `src/components/playerstats/playerstats.js` |
+| Wijziging | Eén import (`import { appendJellyLeonInfo } from 'plugins/jellyLeon/playback/playbackInfo';`) en één aanroep `appendJellyLeonInfo(sessionStats, session, player);` in `getTranscodingStats` (de PlaySessionId komt van de lokale speler; de serversessie uit `/Sessions` bevat hem niet), na het blok `TranscodingInfo.TranscodeReasons` en vóór `return sessionStats;`. De rest (stall-detectie, terugval, melding, OSD-label, E3/E4) staat in de fork-eigen webplugin `src/plugins/jellyLeon/playback/` (geladen via `config.json` → `plugins`) en raakt geen upstream-bestand. |
+| Foutgrens | `appendJellyLeonInfo` is synchroon en vangt elke fout zelf (`try/catch`): bij plugin niet geladen, module uit of stock-server (E1 nooit beantwoord), E5 404, 501 of time-out (3 s), of een fout in de forkcode blijft de lijst exact zoals upstream hem maakte. Het E5-antwoord komt uit een cache (10 s) en verschijnt bij de volgende tekenronde; alle waarden zijn HTML-veilig gemaakt (upstream tekent met `innerHTML`). |
+| Waarom geen plugin/configuratie | Stap 1-4: Playback Info (`playerstats.js`) heeft in 12.x geen uitbreidingspunt; een webplugin kan geen regels aan `getTranscodingStats` toevoegen zonder deze ene aanroep. Het label en de terugval komen wél zonder upstream-wijziging (OSD-event `SHOW_VIDEO_OSD`, `error`-event van de speler: UG-WEB-21 t/m 23). |
+| Upstream-PR-kans | Klein: upstream heeft geen haaksysteem voor Playback Info. |
+| Test | `src/jelly-leon/playback/playbackInfo.test.ts` (eerst "Gegevens ophalen…", daarna de uitleg; 500 met `trace_id`; negatief b: 404, 501 en time-out laten het upstream-blok ongewijzigd; negatief a: plugin of module uit zonder verzoek; negatief c: geforceerde fout). `src/jelly-leon/playback/explain.test.ts` (W1/W2, BG-29 a, HTML-veiligheid), `controller.test.ts` en `stall.test.ts` (webplugin). Browser: `tools/jelly-leon-web/e2e/terugval_proef.py` (JLT-41). Ankercontrole UG-WEB-6 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream `getTranscodingStats` (signatuur, het blok `TranscodeReasons` of de vorm `{ label, value }` van `sessionStats`), dan faalt UG-WEB-6 of geeft de herbasis een conflict; de aanroep moet dan mee. |
+
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 
 Herbeoordeeld op v12.4 (2026-11-09). De haakpunten staan met een sync-blokkerende ankercontrole in
@@ -160,14 +177,14 @@ De haakmodule bestaat nu (stap S-G1-60, B03-017 webdeel): `src/jelly-leon/hooks/
 handler opzoeken in een eigen tabel, laden met een dynamische `import()`, aanroepen binnen `try/catch`; een onbekende
 naam, een mislukte import of een fout in de handler laat de aanroeper altijd staan) en
 `src/jelly-leon/hooks/JlHookSlot.tsx` (render-slot met een eigen error boundary). De eerste geplaatste haak is H-HOME
-(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25) en H-DEVICEPROFILE (JLW-0008, S-G4-21); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
+(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25), H-DEVICEPROFILE (JLW-0008, S-G4-21) en H-PLAYBACKINFO (JLW-0009, S-G4-22); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
 regel `JLW-NNNN` in dit register.
 
 | Werknaam (bouwplan §10.11) | P0-planning | Upstream-bestand op v12.4 (haak) | Voor | Herbeoordeling 12.x |
 |---|---|---|---|---|
 | H-ITEMDETAILS | "JLW-0001" in `src/controllers/itemDetails/index.js` | `src/apps/legacy/controllers/itemDetails/index.js` (`reloadFromItem`) | B03-009 knop, F3 dialoog, F4 label | Verhuisd. Modern én Legacy laden dezelfde controller (`apps/{modern,legacy}/routes/legacyRoutes/user.ts` → `itemDetails/index`, `ViewManagerPage.tsx` importeert uit `apps/legacy/controllers/`): één haak volstaat. Geplaatst als JLW-0007 (S-G3-25, label W4). |
 | H-ROUTE | "JLW-0002" in `src/apps/stable/routes/asyncRoutes/user.ts` of `SearchResults.tsx` | `src/apps/modern/routes/asyncRoutes/user.ts` én `src/apps/legacy/routes/asyncRoutes/user.ts` (`ASYNC_USER_ROUTES`) | B03-008 scènezoeker, F5 "Dit apparaat" | `apps/stable` heet nu `apps/legacy`, `experimental` heet `modern`; per layout een eigen routelijst, dus één routeregel per layout (of één gedeelde fork-eigen routelijst die beide lijsten aanvult). Zoekresultaten: `src/apps/legacy/features/search/components/SearchResults.tsx` (beide layouts). |
-| H-PLAYBACKINFO | "JLW-0003" in `src/components/playerstats/playerstats.js` | idem, functie `getTranscodingStats` (na het blok `TranscodingInfo.TranscodeReasons`) | B03-004/005, F5 W2 | De uitgecommentarieerde regel `HardwareAccelerationType` uit 10.11 bestaat in v12.4 niet meer (gemeten); de haak komt aan het eind van de sessiestatistieken. |
+| H-PLAYBACKINFO | "JLW-0003" in `src/components/playerstats/playerstats.js` | idem, functie `getTranscodingStats` (na het blok `TranscodingInfo.TranscodeReasons`) | B03-004/005, F5 W2 | De uitgecommentarieerde regel `HardwareAccelerationType` uit 10.11 bestaat in v12.4 niet meer (gemeten); de haak komt aan het eind van de sessiestatistieken. Geplaatst als JLW-0009 (S-G4-22). |
 | H-HOME | — | `src/components/homesections/homesections.js` (`export function loadSections`) | F2 startschermrij | Gedeeld door beide layouts. Geplaatst als JLW-0004. |
 | H-SYNCPLAY-MENU | — | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` | F1 W1 | Alleen Modern tenzij BG-14. Geplaatst als JLW-0006. |
 | H-DEVICEPROFILE | — | `src/components/apphost.js` (`function getDeviceProfile`) | F5 probe/advies | Dekt browserpad en NativeShell. Geplaatst als JLW-0008 (S-G4-21). |

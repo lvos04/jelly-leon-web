@@ -8,6 +8,7 @@ import layoutManager from '../layoutManager';
 import { playbackManager } from '../playback/playbackmanager';
 import playMethodHelper from '../playback/playmethodhelper';
 import { pluginManager } from '../pluginManager';
+import { appendJellyLeonInfo } from 'plugins/jellyLeon/playback/playbackInfo';
 
 import 'elements/emby-button/paper-icon-button-light';
 
@@ -171,6 +172,7 @@ function getTranscodingStats(session, player, displayPlayMethod) {
             value: session.TranscodingInfo.TranscodeReasons.map(translateReason).join('<br/>')
         });
     }
+    appendJellyLeonInfo(sessionStats, session, player);
 
     return sessionStats;
 }
