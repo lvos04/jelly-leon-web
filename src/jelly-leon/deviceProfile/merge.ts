@@ -445,6 +445,31 @@ function applyPostBuildOptionRestrictions(profile: DeviceProfileLike, effective:
     }
 }
 
+function hasHlg(profile: DeviceProfileLike): boolean {
+    return (profile.CodecProfiles ?? []).some(cp => cp.Conditions?.some(
+        c => c.Property === 'VideoRangeType' && c.Value.split('|').includes('HLG')
+    ));
+}
+
+/** Verlaagt bestaande kanaalgrenzen tot `min(bestaand, max)`; verhoogt nooit. */
+function capAudioChannels(profile: DeviceProfileLike, max: number | undefined): void {
+    if (typeof max !== 'number') return;
+    const cap = (value: string): string => {
+        const n = parseInt(value, 10);
+        return Number.isFinite(n) && n > max ? String(max) : value;
+    };
+    for (const tp of profile.TranscodingProfiles ?? []) {
+        if (typeof tp.MaxAudioChannels === 'string') tp.MaxAudioChannels = cap(tp.MaxAudioChannels);
+    }
+    for (const cp of profile.CodecProfiles ?? []) {
+        for (const c of cp.Conditions ?? []) {
+            if (c.Property === 'AudioChannels' && (c.Condition === 'LessThanEqual' || c.Condition === 'Equals')) {
+                c.Value = cap(c.Value);
+            }
+        }
+    }
+}
+
 function toBuilderOptionOverrides(effective: RuleOptions): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const key of BOOL_OPTION_KEYS) {
@@ -484,18 +509,19 @@ export function mergeAdviceIntoProfile(params: {
             ...(opts ?? {}),
             ...builderOverrides
         };
-        if (typeof effective.maxAudioChannels === 'number') {
-            const current = typeof merged.audioChannels === 'number' ? merged.audioChannels : undefined;
-            merged.audioChannels = current === undefined ?
-                effective.maxAudioChannels :
-                Math.min(current, effective.maxAudioChannels);
+        // Upstream leidt HLG af van HDR10 (`options.supportsHlg ?? supportsHdr10`): zonder eigen bevestigde
+        // HLG-regel blijft HLG daarom op de ongewijzigde upstreamwaarde (I1).
+        if (builderOverrides.supportsHdr10 === true && !('supportsHlg' in builderOverrides)) {
+            merged.supportsHlg = opts?.supportsHlg ?? hasHlg(profileBuilder(opts));
         }
+        // `audioChannels` wordt bewust niet doorgegeven: upstream zet het niet en een grens zou verruimen.
         return profileBuilder(merged);
     };
 
     const built = buildProfile(wrappedBuilder);
     const profile = cloneProfile(built);
     applyPostBuildOptionRestrictions(profile, effective);
+    capAudioChannels(profile, effective.maxAudioChannels);
     for (const rule of restrictRules) {
         applyRestrictRule(profile, rule);
     }

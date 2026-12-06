@@ -183,7 +183,7 @@ describe('Jelly Leon: adviesregels samenvoegen met DeviceProfile (B03-065)', () 
 
         const merged = mergeAdviceIntoProfile({ advice, profileBuilder: builder, buildProfile });
         expect(builder).toHaveBeenCalledWith({
-            audioChannels: 2,
+            audioChannels: 8,
             supportsDts: false,
             supportsTrueHd: false,
             enablePgsRender: false,
