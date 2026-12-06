@@ -1,0 +1,28 @@
+// Jelly Leon: opmaak van het scherm "Dit apparaat" (W4); verder de upstream-klassen.
+.jlDeviceCaps {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 0.5em;
+
+    th,
+    td {
+        text-align: start;
+        padding: 0.3em 0.6em 0.3em 0;
+    }
+}
+
+.jlDeviceRules {
+    padding-inline-start: 1.2em;
+}
+
+.jlDeviceRule {
+    margin-bottom: 0.6em;
+
+    .emby-button {
+        margin-inline-start: 0.6em;
+    }
+}
+
+.jlDeviceActions {
+    margin-top: 1.5em;
+}

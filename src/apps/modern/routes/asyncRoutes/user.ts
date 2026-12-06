@@ -1,5 +1,6 @@
 import { AsyncRoute } from 'components/router/AsyncRoute';
 import { AppType } from 'constants/appType';
+import { jlUserRoutes } from 'jelly-leon/hooks/routes';
 
 export const ASYNC_USER_ROUTES: AsyncRoute[] = [
     { path: 'home', type: AppType.Modern },
@@ -17,5 +18,6 @@ export const ASYNC_USER_ROUTES: AsyncRoute[] = [
     { path: 'quickconnect', page: 'quickConnect' },
     { path: 'search' },
     { path: 'tv', page: 'shows', type: AppType.Modern },
-    { path: 'userprofile', page: 'user/userprofile' }
+    { path: 'userprofile', page: 'user/userprofile' },
+    ...jlUserRoutes()
 ];

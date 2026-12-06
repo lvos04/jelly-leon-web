@@ -30,6 +30,10 @@ Stappen (elk met eigen resultaat in het rapport):
           testfilm: bij afwezig (stock of plugin niet in config.json) geen verzoek naar E3/E4/E5; bij mock (alleen
           lokaal) hangt Direct Play, valt de speler terug naar omzetten en wordt de hele terugval gemeten (JLT-41, n en
           p95 ≤ 12 s), met melding, OSD-label, Playback Info, E4 zonder titel, pauzeren/spoelen en module uit
+          Met --dit-apparaat: het scherm "Dit apparaat" (JLW-0010, B03-066 W4/W5): bij afwezig (stock/module uit)
+          geen menupunt op de upstream-pagina Afspelen en geen schrijfverzoek; bij mock (alleen lokaal) beantwoordt de
+          browser E6/E7/E8/E8b: menupunt, rol en regels, proef zonder geschikte titel, afwijzen (E7 met If-Match en
+          Idempotency-Key), vergeten na bevestiging (E8), kinderprofiel zonder knoppen en geen eigen browseropslag
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -122,6 +126,18 @@ DEVICE_ADVICE_GLOB = "**/media/v1/devices/self/advice*"
 DEVICE_PROBE_GLOB = "**/media/v1/devices/self/probe*"
 MAX_DEVICE_PROBE_BYTES = 65536
 DEVICE_PROFILE_FORBIDDEN_STORAGE_PREFIXES = ("jellyLeon.deviceProfile", "jl_device_profile", "jl_probe")
+# Scherm "Dit apparaat" (JLW-0010, B03-066): E6 GET /media/v1/devices/self, E7 …/rules/{id}/decision,
+# E8 …/reset en E8b …/correction. E1/E2 (…/advice, …/probe) vallen erbuiten en gaan door naar de server.
+DEVICE_SELF_GLOB = "**/media/v1/devices/self**"
+DEVICE_SELF_PATH = "/media/v1/devices/self"
+DEVICE_MENU_LINK = ".jlDeviceMenuLink"
+DEVICE_PAGE = "#jlDevicePage .jlDevicePage"
+DEVICE_NO_TITLE = "Geen titel met dit formaat gevonden"
+DEVICE_KID_TEXT = "Op een kinderprofiel kun je hier niets wijzigen."
+DEVICE_MODULE_OFF = "Dit onderdeel is niet beschikbaar op deze server."
+# Enige browseropslag die het scherm mag zetten (contract S-G4-21: lokale opt-in per apparaat).
+DEVICE_ALLOWED_STORAGE_PREFIX = "jl_device_client_advice:"
+DEVICE_STORAGE_PATTERN = re.compile(r"^jl|jelly.?leon|apparaat|device", re.IGNORECASE)
 
 
 def utc_now() -> str:
@@ -697,6 +713,186 @@ def device_probe_mock_handler(seen_probes: list[dict]):
     return handle
 
 
+def device_self_mock_handler(state: dict, seen: list[dict]):
+    """Beantwoordt E6/E7/E8/E8b namens module Devices (alleen lokaal, bij --dit-apparaat mock).
+
+    state["kid"] = True geeft het E6-antwoord van een kinderprofiel (zonder `stats`); andere paden (E1/E2) gaan door."""
+    def handle(route) -> None:
+        req = route.request
+        path = urllib.parse.urlsplit(req.url).path
+        tail = path.split(DEVICE_SELF_PATH, 1)[-1]
+        if tail not in ("", "/reset", "/correction") and not tail.endswith("/decision"):
+            route.fallback()
+            return
+        raw = req.post_data or ""
+        try:
+            body = json.loads(raw) if raw else None
+        except json.JSONDecodeError:
+            body = None
+        seen.append({"method": req.method, "tail": tail, "body": body,
+                     "if_match": req.headers.get("if-match") or "",
+                     "idempotency_key": req.headers.get("idempotency-key") or ""})
+        if tail == "" and req.method == "GET":
+            detail = {
+                "device_id": "o_jlw-smoke", "role": "jelly_leon_web", "client": "Jellyfin Web",
+                "client_version": "12.4.0", "state": "actief", "first_seen": "2026-12-01T10:00:00Z",
+                "last_seen": "2026-12-06T10:00:00Z", "client_advice": False, "server_correction": None,
+                "observed_at": "2026-12-06T10:00:00Z",
+                "rules": [
+                    {"rule_id": "r-1", "kind": "enable", "scope": {"video_range": "DOVIWithHDR10"},
+                     "effect": {"options": {"supportsDolbyVision": True}}, "state": "voorgesteld",
+                     "source": "probe", "decided_role": None, "etag": '"r1"'},
+                    {"rule_id": "r-2", "kind": "restrict", "scope": {"audio_codec": "flac"},
+                     "effect": {"direct_play": "deny"}, "state": "actief", "source": "handmatig",
+                     "decided_role": "admin", "decided_at": "2026-12-05T08:00:00Z", "etag": '"r2"'},
+                ],
+            }
+            if not state.get("kid"):
+                detail["stats"] = {"starts": 0}
+            route.fulfill(status=200, content_type="application/json", headers={"ETag": '"v3"'},
+                          body=json.dumps(detail))
+        elif tail.endswith("/decision"):
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"rule_id": tail.split("/")[2], "state": "ingetrokken", "etag": '"r9"'}))
+        elif tail == "/reset":
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"deleted_rows": 2}))
+        else:
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps({"client_advice": True, "role": "official_app_serverweb"}))
+
+    return handle
+
+
+def device_storage_check(before: list[str], after: list[str]) -> tuple[bool, str]:
+    """Het scherm zet geen eigen browseropslag buiten het contract (alleen de lokale opt-in mag)."""
+    added = sorted(set(after) - set(before))
+    own = [k for k in added if DEVICE_STORAGE_PATTERN.search(k) and not k.startswith(DEVICE_ALLOWED_STORAGE_PREFIX)]
+    return not own, f"nieuwe sleutels {len(added)}, eigen sleutels buiten het contract {own}"
+
+
+def device_requests_check(seen: list[dict]) -> tuple[bool, str]:
+    """E7 (afwijzen van r-2) en E8 (vergeten) zoals het contract ze vraagt; E8b en een confirm gaan er niet uit."""
+    decisions = [r for r in seen if r["tail"].endswith("/decision")]
+    resets = [r for r in seen if r["tail"] == "/reset"]
+    corrections = [r for r in seen if r["tail"] == "/correction"]
+    e7_ok = (len(decisions) == 1 and decisions[0]["method"] == "POST" and decisions[0]["tail"] == "/rules/r-2/decision"
+             and decisions[0]["body"] == {"decision": "reject"} and decisions[0]["if_match"] == '"r2"'
+             and len(decisions[0]["idempotency_key"]) == 36)
+    e8_ok = (len(resets) == 1 and resets[0]["method"] == "POST" and resets[0]["body"] == {"confirm": True}
+             and bool(resets[0]["idempotency_key"]))
+    return e7_ok and e8_ok and not corrections, (
+        f"E7 {[(r['tail'], r['body'], r['if_match']) for r in decisions]}, "
+        f"E8 {[r['body'] for r in resets]}, E8b {len(corrections)}")
+
+
+def device_page_mock_phase(page, base: str, ids: dict, report: Report, tag: str, state: dict,
+                           seen: list[dict]) -> None:
+    """--dit-apparaat mock: menupunt, scherm, proef zonder titel, afwijzen, vergeten en kinderweergave."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    keys_js = "() => Object.keys(window.localStorage).concat(Object.keys(window.sessionStorage))"
+    before = page.evaluate(keys_js)
+    page.goto(f"{base}/web/#/mypreferencesplayback?userId={ids['admin_id']}", wait_until="domcontentloaded")
+    link = page.locator(DEVICE_MENU_LINK)
+    try:
+        link.first.wait_for(state="visible", timeout=30000)
+    except PlaywrightError:
+        pass
+    upstream = page.locator(".settingsContainer .selectContainer").count()
+    report.add(f"{tag} Dit apparaat: menupunt op de upstream-pagina Afspelen (E6 200)",
+               link.count() == 1 and upstream > 0, f"menupunten {link.count()}, upstream-keuzelijsten {upstream}")
+    rules = page.locator(f"{DEVICE_PAGE} li.jlDeviceRule")
+    try:
+        link.first.click()
+        rules.first.wait_for(state="visible", timeout=30000)
+    except PlaywrightError:
+        pass
+    text = page.locator(DEVICE_PAGE).inner_text() if page.locator(DEVICE_PAGE).count() else ""
+    ok = (rules.count() == 2 and "Jelly Leon-web" in text and "voorgesteld" in text
+          and page.locator(f"{DEVICE_PAGE} [data-rule-id='r-1'] .jlDeviceTrial").count() == 1
+          and page.locator(f"{DEVICE_PAGE} .jlDeviceForget").count() == 1)
+    report.add(f"{tag} Dit apparaat: rol, regels met staat en knoppen", ok,
+               f"regels {rules.count()}, url {page.url.split('#')[-1]}")
+    try:
+        page.locator(f"{DEVICE_PAGE} [data-rule-id='r-1'] .jlDeviceTrial").click()
+        page.get_by_text(DEVICE_NO_TITLE, exact=True).first.wait_for(state="visible", timeout=30000)
+        no_title = page.locator(".jlTrialStart").count() == 0
+        page.locator(".jlTrialClose").first.click()
+    except PlaywrightError:
+        no_title = False
+    report.add(f"{tag} Dit apparaat (e): geen geschikte titel → melding en geen proef", no_title,
+               f"melding {DEVICE_NO_TITLE!r}, beslissingen {sum(r['tail'].endswith('/decision') for r in seen)}")
+    try:
+        with page.expect_request(lambda r: r.url.endswith("/rules/r-2/decision"), timeout=15000):
+            page.locator(f"{DEVICE_PAGE} [data-rule-id='r-2'] .jlDeviceReject").click()
+        page.locator(f"{DEVICE_PAGE} .jlDeviceForget").first.wait_for(state="visible", timeout=15000)
+        page.locator(f"{DEVICE_PAGE} .jlDeviceForget").click()
+        with page.expect_request(lambda r: r.url.endswith(f"{DEVICE_SELF_PATH}/reset"), timeout=15000):
+            page.locator(".btnOption[data-id='ok']").first.click()
+        page.wait_for_timeout(1000)
+    except PlaywrightError as exc:
+        report.facts[f"dit_apparaat_fout_{tag}"] = str(exc).splitlines()[0][:200]
+    ok, detail = device_requests_check(seen)
+    report.add(f"{tag} Dit apparaat: afwijzen (E7 met If-Match en Idempotency-Key) en vergeten na bevestiging (E8)",
+               ok, detail)
+    ok, detail = device_storage_check(before, page.evaluate(keys_js))
+    report.add(f"{tag} Dit apparaat: geen browseropslag buiten het contract", ok, detail)
+    state["kid"] = True
+    try:
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_text(DEVICE_KID_TEXT, exact=False).first.wait_for(state="visible", timeout=30000)
+        buttons = page.locator(f"{DEVICE_PAGE} button").count()
+        boxes = page.locator(f"{DEVICE_PAGE} input").count()
+    except PlaywrightError:
+        buttons = boxes = -1
+    state["kid"] = False
+    report.add(f"{tag} Dit apparaat (a): kinderprofiel zonder knoppen of schakelaar", buttons == 0 and boxes == 0,
+               f"knoppen {buttons}, invoervelden {boxes}")
+
+
+def device_page_absent_phase(page, base: str, ids: dict, report: Report, tag: str, fork: bool) -> None:
+    """--dit-apparaat afwezig (stock/module uit): geen menupunt, upstream-instellingen ongewijzigd, niets geschreven."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    writes: list[str] = []
+
+    def track(req) -> None:
+        if DEVICE_SELF_PATH in req.url and req.method != "GET":
+            writes.append(f"{req.method} {urllib.parse.urlsplit(req.url).path}")
+
+    statuses: list[int] = []
+
+    def track_response(resp) -> None:
+        if urllib.parse.urlsplit(resp.url).path.endswith(DEVICE_SELF_PATH):
+            statuses.append(resp.status)
+
+    page.on("request", track)
+    page.on("response", track_response)
+    page.goto(f"{base}/web/#/mypreferencesplayback?userId={ids['admin_id']}", wait_until="domcontentloaded")
+    try:
+        page.locator(".settingsContainer .selectContainer").first.wait_for(state="visible", timeout=30000)
+    except PlaywrightError:
+        pass
+    page.wait_for_timeout(3000)
+    upstream = page.locator(".settingsContainer .selectContainer").count()
+    links = page.locator(DEVICE_MENU_LINK).count()
+    report.add(f"{tag} Dit apparaat (g): geen menupunt, upstream-instellingen Afspelen werken",
+               links == 0 and upstream > 0, f"menupunten {links}, upstream-keuzelijsten {upstream}")
+    if fork:
+        page.goto(f"{base}/web/#/jellyleon/apparaat", wait_until="domcontentloaded")
+        try:
+            page.get_by_text(DEVICE_MODULE_OFF, exact=True).first.wait_for(state="visible", timeout=30000)
+            buttons = page.locator(f"{DEVICE_PAGE} button").count()
+        except PlaywrightError:
+            buttons = -1
+        shown = page.locator(DEVICE_PAGE).inner_text()[:160] if page.locator(DEVICE_PAGE).count() else ""
+        report.add(f"{tag} Dit apparaat (g): directe route zonder module toont alleen de melding",
+                   buttons == 0, f"knoppen {buttons}, E6-statussen {statuses}, url {page.url.split('#')[-1]}, scherm {shown!r}")
+    page.remove_listener("request", track)
+    page.remove_listener("response", track_response)
+    report.add(f"{tag} Dit apparaat (g): geen schrijfverzoek naar module Devices", not writes, f"verzoeken {writes}")
+
+
 def extract_audio_containers(url: str) -> list[str] | None:
     """Leest DirectPlay-audiocontainers uit `GET /Audio/.../universal?...&Container=...`."""
     if "/Audio/" not in url:
@@ -1082,6 +1278,11 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
             if device_profile == "mock":
                 context.route(DEVICE_ADVICE_GLOB, device_advice_mock_handler(dp_state, dp_advice_reqs))
                 context.route(DEVICE_PROBE_GLOB, device_probe_mock_handler(dp_probe_reqs))
+            this_device = getattr(args, "this_device", None)
+            td_state = {"kid": False}
+            td_seen: list[dict] = []
+            if this_device == "mock":
+                context.route(DEVICE_SELF_GLOB, device_self_mock_handler(td_state, td_seen))
             page = context.new_page()
             if device_profile is not None:
                 def track_device_profile_req(req) -> None:
@@ -1155,6 +1356,11 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                            ok, detail)
             shot(page, out, f"{prefix}-1440-startscherm", args.screenshots)
             state = context.storage_state()
+            if this_device == "mock":
+                device_page_mock_phase(page, base, ids, report, tag, td_state, td_seen)
+                shot(page, out, f"{prefix}-1440-dit-apparaat-kind", args.screenshots)
+            elif this_device == "afwezig":
+                device_page_absent_phase(page, base, ids, report, tag, args.mode == "fork")
 
             page.goto(f"{base}/web/#/search?query=Sinus", wait_until="domcontentloaded")
             try:
@@ -1318,6 +1524,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--afspelen", dest="playback", choices=("afwezig", "mock"), default=None,
                         help="afwezig: testfilm speelt zonder verzoek naar E3/E4/E5 (stock of plugin niet geladen); "
                              "mock: afspeelplugin geladen, Direct Play hangt, terugval gemeten (JLT-41, alleen fork)")
+    parser.add_argument("--dit-apparaat", dest="this_device", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: geen menupunt 'Dit apparaat' (stock/module uit, upstream-pagina ongewijzigd); "
+                             "mock: E6/E7/E8/E8b in de browser beantwoord (alleen lokaal, B03-066 W4/W5)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1345,6 +1554,9 @@ def main(argv: list[str] | None = None) -> int:
         args.expected_version = baseline["upstream_version"]
     if args.playback == "mock" and args.mode != "fork":
         print("FOUT: --afspelen mock kan alleen met --modus fork (de stock-webclient heeft geen afspeelplugin)", file=sys.stderr)
+        return 3
+    if args.this_device == "mock" and args.mode != "fork":
+        print("FOUT: --dit-apparaat mock kan alleen met --modus fork (de stock-webclient heeft dat scherm niet)", file=sys.stderr)
         return 3
     if args.playback and (args.url or args.fallback_runs < 1):
         print("FOUT: --afspelen vraagt een eigen server (geen --url) en --terugval-runs ≥ 1", file=sys.stderr)

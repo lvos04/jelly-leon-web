@@ -25,6 +25,8 @@ export interface Outcome {
     first_frame_ms?: number;
     stall_ms?: number;
     fallback_from?: 'DirectPlay' | 'DirectStream';
+    /** S-G4-41: de combinatie van een bevestigingsproef (alleen codecnamen, bereik en getallen; nooit een titel). */
+    combination?: Record<string, string | number>;
 }
 
 export interface Explain {

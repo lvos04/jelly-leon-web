@@ -1,11 +1,13 @@
 import ServerConnections from 'lib/jellyfin-apiclient/ServerConnections';
 import Events from 'utils/events';
 
+import { rememberProbeReport } from 'jelly-leon/device/capabilities';
+
 import { fetchAdvice, sendProbeReport } from './api';
 import { mergeAdviceIntoProfile } from './merge';
 import { collectProbeReport, detectProbeLayout } from './probe';
 import { isOfficialAppAdviceEnabled, resolveClientRole } from './role';
-import type { AdviceResponse, ApiClientLike, ClientRole, DeviceProfileHookContext, DeviceProfileLike } from './types';
+import type { AdviceResponse, AdviceRule, ApiClientLike, ClientRole, DeviceProfileHookContext, DeviceProfileLike } from './types';
 
 export const ADVICE_REFRESH_TTL_MS = 60_000;
 
@@ -21,10 +23,32 @@ const probedVersions = new Set<string>();
 const pendingProbes = new Set<Promise<void>>();
 let eventsBound = false;
 let cacheEpoch = 0;
+/** S-G4-41: de kandidaat-regel van een lopende bevestigingsproef (W5); alleen in het geheugen en alleen tijdens de proef. */
+let trialRule: AdviceRule | null = null;
 
 function clearAdviceCache(): void {
     cacheEpoch += 1;
     adviceCache.clear();
+}
+
+/** S-G4-41: na een beslissing (E7), vergeten (E8) of opt-in (E8b) haalt de volgende start het advies opnieuw op. */
+export function invalidateAdvice(): void {
+    clearAdviceCache();
+}
+
+/**
+ * S-G4-41 (W5): zet de kandidaat-regel voor de bevestigingsproef, of `null` om hem weg te halen. Tijdens de proef telt
+ * de regel voor dit ene apparaat als bevestigd; de server blijft hem "voorgesteld" houden tot E7 na een gelukte proef.
+ */
+export function setTrialRule(rule: AdviceRule | null): void {
+    trialRule = rule;
+}
+
+function withTrialRule(advice: AdviceResponse): AdviceResponse {
+    if (!trialRule) return advice;
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- contractveld van de regel (F5.5.1)
+    const trial: AdviceRule = { ...trialRule, state: 'bevestigd', decided_role: 'user' };
+    return { ...advice, rules: [ ...(advice.rules ?? []).filter(r => r?.rule_id !== trial.rule_id), trial ] };
 }
 
 function bindConnectionEventsOnce(): void {
@@ -131,7 +155,10 @@ function triggerProbeIfNeeded(params: {
         clientVersion,
         role,
         layout
-    }).then(report => sendProbeReport(apiClient, report))
+    }).then(report => {
+        rememberProbeReport(report);
+        return sendProbeReport(apiClient, report);
+    })
         .then(() => undefined)
         .catch(() => undefined)
         .finally(() => {
@@ -206,7 +233,7 @@ export default async function deviceProfileHook(ctx: DeviceProfileHookContext): 
     });
 
     return mergeAdviceIntoProfile({
-        advice,
+        advice: withTrialRule(advice),
         profileBuilder: ctx.profileBuilder,
         buildProfile: ctx.buildProfile
     });
@@ -234,4 +261,5 @@ export function resetDeviceProfileStateForTests(): void {
     inFlightAdvice.clear();
     probedVersions.clear();
     pendingProbes.clear();
+    trialRule = null;
 }

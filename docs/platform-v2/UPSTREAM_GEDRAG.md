@@ -12,7 +12,7 @@ de sync niet overgenomen (EX48, JLT-67). Een `UG-WEB-<n>`-verwijzing in de docum
 controle ook falen. Het gedrag zelf in een browser (layouts, identiteit, legacy-authenticatie) bewaakt de
 web-client-smoketest (`tools/jelly-leon-web/e2e/web_smoke.py`).
 
-Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7), H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8) en H-PLAYBACKINFO (JLW-0009, UG-WEB-6; de webplugin `jellyLeon/playback` steunt op UG-WEB-21 t/m 23); de regels leggen de
+Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7), H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8), H-ROUTE (JLW-0010, UG-WEB-4/5 en 24 t/m 26) en H-PLAYBACKINFO (JLW-0009, UG-WEB-6; de webplugin `jellyLeon/playback` steunt op UG-WEB-21 t/m 23); de regels leggen de
 haakpunten van [`PATCHES.md`](PATCHES.md) ("Geplande haken op de 12.x-basis") en het gedrag van de smoketest vast.
 Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin logt de browser bij het kwaliteitslabel (JLW-0007) één netwerkregel voor de 404 van Q2, net als bij H-HOME; dat is geen fout van de paginacode.
 
@@ -21,8 +21,8 @@ Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin
 | UG-WEB-1 | H-ITEMDETAILS: detailpagina wordt opgebouwd in `reloadFromItem` | `src/apps/legacy/controllers/itemDetails/index.js` | `function reloadFromItem\(instance, page, params, item, user\)` | B03-009, F3 (W2), F4 (W4) | anker |
 | UG-WEB-2 | H-ITEMDETAILS: Modern laadt de detailpagina met de legacy-controller | `src/apps/modern/routes/legacyRoutes/user.ts` | `path: 'details',\s*pageProps: \{\s*controller: 'itemDetails/index'` | B03-009, F3, F4 | anker |
 | UG-WEB-3 | H-ITEMDETAILS: legacy-controllers komen voor beide layouts uit `apps/legacy/controllers/` | `src/components/viewManager/ViewManagerPage.tsx` | `apps/legacy/controllers/\$\{controller\}` | B03-009, F3, F4 | anker |
-| UG-WEB-4 | H-ROUTE: eigen gebruikersroutes in Modern | `src/apps/modern/routes/asyncRoutes/user.ts` | `export const ASYNC_USER_ROUTES: AsyncRoute\[\] = \[` | B03-008, F5 (W4) | anker |
-| UG-WEB-5 | H-ROUTE: eigen gebruikersroutes in Legacy | `src/apps/legacy/routes/asyncRoutes/user.ts` | `export const ASYNC_USER_ROUTES: AsyncRoute\[\] = \[` | B03-008, F5 (W4) | anker |
+| UG-WEB-4 | H-ROUTE: eigen gebruikersroutes in Modern | `src/apps/modern/routes/asyncRoutes/user.ts` | `export const ASYNC_USER_ROUTES: AsyncRoute\[\] = \[` | B03-008, F5 (W4), JLW-0010 | anker |
+| UG-WEB-5 | H-ROUTE: eigen gebruikersroutes in Legacy | `src/apps/legacy/routes/asyncRoutes/user.ts` | `export const ASYNC_USER_ROUTES: AsyncRoute\[\] = \[` | B03-008, F5 (W4), JLW-0010 | anker |
 | UG-WEB-6 | H-PLAYBACKINFO: transcodeerstatistieken met redenen | `src/components/playerstats/playerstats.js` | `function getTranscodingStats\(session, player, displayPlayMethod\)[\s\S]*?TranscodingInfo\.TranscodeReasons` | B03-004/005, F5 (W2), JLW-0009 | anker |
 | UG-WEB-7 | H-HOME: startschermsecties (`loadSections`, gedeeld door beide layouts) | `src/components/homesections/homesections.js` | `export function loadSections\(elem, apiClient, user, userSettings\)` | F2 (W-1) | anker |
 | UG-WEB-8 | H-SYNCPLAY-MENU: SyncPlay-menu in de Modern-werkbalk | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` | `const SyncPlayMenu: FC<SyncPlayMenuProps>` | F1 (W1) | anker |
@@ -41,6 +41,9 @@ Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin
 | UG-WEB-21 | Terugval bij een spelerfout: `onPlaybackError` vraagt een nieuwe stream zonder Direct Play | `src/components/playback/playbackmanager.js` | `function onPlaybackError\(e, error\)[\s\S]*?changeStream\(player, startTime, \{\s*EnableDirectPlay: false,` | B03-065 (stall → upstream-terugval), webplugin `jellyLeon/playback` | anker |
 | UG-WEB-22 | De afspeelmanager luistert naar het `error`-event van de speler | `src/components/playback/playbackmanager.js` | `Events.on\(player, 'error', onPlaybackError\);` | B03-065, webplugin `jellyLeon/playback` | anker |
 | UG-WEB-23 | Videobediening (Modern en Legacy) meldt tonen en verbergen met `SHOW_VIDEO_OSD` op `document` | `src/apps/legacy/controllers/playback/video/index.js` | `Events.trigger\(document, EventType\.SHOW_VIDEO_OSD, \[ true \]\);` | B03-067 (kwaliteitslabel W1), webplugin `jellyLeon/playback` | anker |
+| UG-WEB-24 | H-ROUTE: een asynchrone route zonder type laadt als Legacy uit `apps/legacy/routes/<page>` (beide layouts) | `src/components/router/AsyncRoute.tsx` | `apps/legacy/routes/\$\{page\}[\s\S]*?type = AppType\.Legacy` | F5 (W4), JLW-0010 | anker |
+| UG-WEB-25 | De viewManager meldt een getoonde pagina met `viewshow` (bubbelt, `detail.params`) | `src/components/viewManager/viewManager.js` | `view\.dispatchEvent\(new CustomEvent\('viewshow', eventDetail\)\);[\s\S]*?params,[\s\S]*?bubbles: true,` | F5 (W4, menupunt "Dit apparaat"), JLW-0010 | anker |
+| UG-WEB-26 | Pagina "Afspelen" (`mypreferencesplayback`) met de instellingen in `.settingsContainer` | `src/apps/legacy/controllers/user/playback/index.html` | `<div class="settingsContainer` | F5 (W4, plek van het menupunt), JLW-0010 | anker |
 
 Regels voor dit register:
 

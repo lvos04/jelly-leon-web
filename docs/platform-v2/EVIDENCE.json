@@ -280,11 +280,21 @@
     "bijgewerkt": "2026-12-06"
   },
   {
+    "id": "B03-066",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-G4-41): core-patch JLW-0010 (haak H-ROUTE: één import en één aanroep ...jlUserRoutes() in src/apps/{modern,legacy}/routes/asyncRoutes/user.ts, routepagina src/apps/legacy/routes/jellyLeon/device.tsx; ankers UG-WEB-4/5 en 24 t/m 26). Scherm 'Instellingen → Afspelen → Dit apparaat' (W4) in src/jelly-leon/device/: rol, gemeten mogelijkheden (ja/nee/onbekend, bron, datum; meting van deze browsersessie, alleen in het geheugen), regels met staat uit E6, knoppen 'Opnieuw testen' (E2), 'Regel afwijzen' (E7 met If-Match en Idempotency-Key) en 'Vergeet dit apparaat' (E8 na bevestiging), opt-in E8b 'Jelly Leon-advies gebruiken op dit apparaat' (standaard uit, alleen officiële app). Bevestigingsproef (W5): 8 s van een eigen titel met de kandidaat-regel, E3 onder een eigen ID met combinatie, drie vragen, daarna E7 confirm met test_play_session_id; een verruiming blijft voorgesteld tot bevestiging. Toestanden laden, leeg, fout (trace_id, opnieuw), onbekend, kind (geen knoppen) en module uit (geen menupunt). Teksten in src/jelly-leon/device/strings.ts; src/strings ongewijzigd. vitest: page.test.ts, trial.test.ts, menuLink.test.ts, api.test.ts, hooks/routes.test.ts en deviceProfileHook.test.ts (totaal 495/495); negatief (a) t/m (g) elk getest. Browser (Chromium headless + officiële serverimage 12.4 op digest, Modern en Legacy): web_smoke.py --modus fork --dit-apparaat mock 59/59 (menupunt, regels, (e) geen titel, E7/E8 volgens contract, geen browseropslag buiten het contract, (a) kind zonder knoppen), --modus fork --dit-apparaat afwezig 53/53 en --modus stock --dit-apparaat afwezig 45/45 ((g) geen menupunt, upstream-instellingen werken, directe route toont alleen 'niet beschikbaar'). Tooltests tools/jelly-leon-web/tests/test_web_smoke_this_device.py (totaal 338/338 pytest).",
+    "blokkade": "NIET GEVALIDEERD (hardware): web in Chromium; echte beoordeling van beeld en geluid door een mens op echte apparaten NIET GEVALIDEERD (hardware).",
+    "opmerking": "Alleen het webdeel (W4/W5). E6 levert nog geen gemeten mogelijkheden: de tabel toont de meting van deze browsersessie. Serverdeel en echte module Devices buiten deze taak.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-06"
+  },
+  {
     "id": "JLT-42",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
-    "bewijs": "Deel web (S-G4-21): capability-probe (src/jelly-leon/deviceProfile/probe.ts) met MediaCapabilities, matchMedia, canPlayType, Canvas2D en AudioContext, afgekapt op ≤ 2 s en geweigerd boven 64 KiB, eenmaal per clientversie naar PUT /media/v1/devices/self/probe (E2) met Idempotency-Key. Bewezen in probe.test.ts, deviceProfileHook.test.ts en Chromium-smoketest web_smoke.py --modus fork --apparaatprofiel mock (55/55 stappen in Modern en Legacy, probe 5467 B met role=jelly_leon_web en juiste layout).",
-    "blokkade": "NIET GEVALIDEERD (hardware): echte browsermatrix op doelapparaten (tv-browsers, WebKit, Android en telefoons).",
+    "bewijs": "Deel web (S-G4-21): capability-probe (src/jelly-leon/deviceProfile/probe.ts) met MediaCapabilities, matchMedia, canPlayType, Canvas2D en AudioContext, afgekapt op ≤ 2 s en geweigerd boven 64 KiB, eenmaal per clientversie naar PUT /media/v1/devices/self/probe (E2) met Idempotency-Key. Bewezen in probe.test.ts, deviceProfileHook.test.ts en Chromium-smoketest web_smoke.py --modus fork --apparaatprofiel mock (55/55 stappen in Modern en Legacy, probe 5467 B met role=jelly_leon_web en juiste layout). Deel web (S-G4-41): bevestigingsproef W5 (src/jelly-leon/device/trial.ts): een verruimende regel telt alleen tijdens de proef (setTrialRule in deviceProfileHook.ts) en blijft 'voorgesteld' tot E7 confirm na een gelukte Direct Play-proefsessie; zonder gelukte sessie 409 test_session_required (regel blijft voorgesteld), fout bij afspelen geeft 'afgewezen (technisch)', kinderprofiel krijgt geen bevestigknop. Bewezen in trial.test.ts, page.test.ts, deviceProfileHook.test.ts en web_smoke.py --dit-apparaat mock (59/59, Modern en Legacy).",
+    "blokkade": "NIET GEVALIDEERD (hardware): echte browsermatrix op doelapparaten (tv-browsers, WebKit, Android en telefoons); web in Chromium; echte beoordeling van beeld en geluid door een mens op echte apparaten NIET GEVALIDEERD (hardware).",
     "opmerking": "Alleen Chromium-headless in simulator en jsdom-unit-tests; overige browsers/toestellen volgen bij apparaatvalidatie.",
     "repo": "jelly-leon-web",
     "bijgewerkt": "2026-12-06"

@@ -27,6 +27,7 @@ import { ADVICE_TIMEOUT_MS, MAX_PROBE_BYTES, fetchAdvice, sendProbeReport } from
 import deviceProfileHook, {
     ADVICE_REFRESH_TTL_MS,
     resetDeviceProfileStateForTests,
+    setTrialRule,
     waitForPendingProbes
 } from './deviceProfileHook';
 import { clearOfficialAppAdviceOptIn, setOfficialAppAdviceOptIn } from './role';
@@ -241,6 +242,29 @@ describe('Jelly Leon: haak deviceProfile in getDeviceProfile (JLW-0008, B03-065)
         expect(out).toBeUndefined();
         expect(builder).not.toHaveBeenCalled();
         expect(calls).toHaveLength(1);
+    });
+
+    it('S-G4-41 (JLT-42): een voorgestelde verruiming telt alleen tijdens de bevestigingsproef, daarna weer upstream', async () => {
+        const candidate = {
+            rule_id: 'r-dv', kind: 'enable' as const, scope: { video_range: 'DOVIWithHDR10' },
+            effect: { options: { supportsDolbyVision: true } }, state: 'voorgesteld' as const, source: 'probe', decided_role: null
+        };
+        const { apiClient } = makeFakeApiClient(() => Promise.resolve(makeResponse(200, makeAdvice({ rules: [ candidate ] }))));
+        const builder = vi.fn((opts?: Record<string, unknown>) => ({ DirectPlayProfiles: [], opts }));
+        const run = () => deviceProfileHook({
+            profileBuilder: builder,
+            buildProfile: (b = builder) => b({}),
+            nativeShell: undefined,
+            getApiClient: () => apiClient
+        });
+
+        expect(await run()).toBeUndefined();
+        setTrialRule(candidate);
+        const during = await run();
+        expect((during as { opts?: Record<string, unknown> })?.opts?.supportsDolbyVision).toBe(true);
+        setTrialRule(null);
+        expect(await run()).toBeUndefined();
+        expect(candidate.state).toBe('voorgesteld');
     });
 
     it('vangt 404, 501, ongeldig antwoord en time-out op met ongewijzigd upstreamprofiel (negatieve casus d)', async () => {
