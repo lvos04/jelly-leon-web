@@ -40,6 +40,9 @@ let actions: Record<string, unknown> = {};
 let userId = '';
 let nextAskAt = 0;
 let inflight = false;
+let etag = '';
+/** Telt gebruikerswissels: een in-flight antwoord van een eerdere generatie wordt genegeerd (S-G4-23-K1). */
+let generation = 0;
 
 /** Upstream-segmenttype → sleutel in `SkipPreferences.actions`. */
 const PREFERENCE_KEY: Readonly<Record<string, string>> = {
@@ -61,15 +64,20 @@ function currentApiClient(): ApiClientLike | undefined {
 export function refreshPreferences(): void {
     try {
         const apiClient = currentApiClient();
-        if (!apiClient || inflight) return;
+        if (!apiClient) return;
         const who = apiClient.getCurrentUserId?.() ?? '';
         if (who !== userId) {
+            // Gebruikerswissel: de standaard van de vorige gebruiker vervalt en een lopend verzoek telt niet meer.
             state = 'unknown';
             actions = {};
+            etag = '';
             nextAskAt = 0;
             userId = who;
+            generation++;
+            inflight = false;
         }
-        if (Date.now() < nextAskAt) return;
+        if (inflight || Date.now() < nextAskAt) return;
+        const mine = generation;
         inflight = true;
         nextAskAt = Date.now() + PREFERENCES_RETRY_MS;
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -81,14 +89,18 @@ export function refreshPreferences(): void {
             timeout
         ]).then(
             (body: unknown) => {
+                if (mine !== generation) return;
                 const raw = (body as { actions?: unknown } | null)?.actions;
                 const valid = raw && typeof raw === 'object' && !Array.isArray(raw);
                 // Een antwoord zonder `actions` is geen module Segments: dan blijft upstream gelden.
                 state = valid ? 'on' : 'off';
                 actions = valid ? { ...(raw as Record<string, unknown>) } : {};
+                const tag = (body as { etag?: unknown } | null)?.etag;
+                etag = valid && typeof tag === 'string' ? tag : '';
                 nextAskAt = Date.now() + PREFERENCES_TTL_MS;
             },
             (error: unknown) => {
+                if (mine !== generation) return;
                 const status = (error as { status?: unknown } | null)?.status;
                 if (status === 404 || status === 501) {
                     state = 'off';
@@ -98,13 +110,26 @@ export function refreshPreferences(): void {
             }
         ).catch(() => undefined).then(() => {
             if (timer) clearTimeout(timer);
-            inflight = false;
+            if (mine === generation) inflight = false;
         }, () => {
-            inflight = false;
+            if (mine === generation) inflight = false;
         });
     } catch {
         inflight = false;
     }
+}
+
+/** De voorkeur zoals het geheugen die nu kent (voor het voorkeurmenu van de segmentenplugin). */
+export function currentPreferences(): { active: boolean, actions: Readonly<Record<string, unknown>>, etag: string } {
+    return { active: moduleActive(), actions: { ...actions }, etag };
+}
+
+/** Na een geslaagde PUT: de nieuwe voorkeur geldt direct in de speler, zonder op de TTL te wachten. */
+export function applyPreferences(next: Record<string, unknown>, nextEtag: string): void {
+    state = 'on';
+    actions = { ...next };
+    etag = nextEtag;
+    nextAskAt = Date.now() + PREFERENCES_TTL_MS;
 }
 
 /** True als module Segments op deze server antwoordde. Vraagt zo nodig opnieuw (op de achtergrond). */
@@ -186,4 +211,6 @@ export function resetSkipHooksForTests(): void {
     userId = '';
     nextAskAt = 0;
     inflight = false;
+    etag = '';
+    generation++;
 }

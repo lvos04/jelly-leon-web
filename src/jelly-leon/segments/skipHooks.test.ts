@@ -43,7 +43,7 @@ import { getMediaSegmentAction } from 'apps/legacy/features/playback/utils/media
 import { bindMediaSegmentManager } from 'apps/legacy/features/playback/utils/mediaSegmentManager';
 import { bindSkipSegment } from 'components/playback/skipsegment';
 
-import { jlAskInsteadOfSkip, jlDefaultAction, jlSkipText, resetSkipHooksForTests } from './skipHooks';
+import { applyPreferences, currentPreferences, jlAskInsteadOfSkip, jlDefaultAction, jlSkipText, resetSkipHooksForTests } from './skipHooks';
 
 // eslint-disable-next-line sonarjs/no-clear-text-protocols -- nagebootste ApiClient (testUtils), geen echt verzoek
 const PREF_URL = 'http://srv/media/v1/segments/preferences/me';
@@ -309,3 +309,36 @@ describe('H-SYNCPLAY-SKIP: groepsregel', () => {
     });
 });
 /* eslint-enable @typescript-eslint/naming-convention */
+
+describe('S-G4-23-K1 en voorkeur verversen', () => {
+    it('een in-flight antwoord voor een vorige gebruiker wordt genegeerd', async () => {
+        const gate: { resolve?: (r: Response) => void } = {};
+        let who = 'user-a';
+        const apiClient = {
+            getUrl: (p: string) => `http://srv/${p}`,
+            getCurrentUserId: () => who,
+            fetch: vi.fn()
+                .mockImplementationOnce(() => new Promise<Response>(resolve => {
+                    gate.resolve = resolve;
+                }))
+                .mockImplementation(() => Promise.resolve(response(200, { actions: { recap: 'none' }, etag: 'b' })))
+        };
+        state.apiClient = apiClient;
+        jlSkipText('Intro');
+        who = 'user-b';
+        jlSkipText('Intro');
+        await settle();
+        gate.resolve?.(response(200, { actions: { intro: 'skip' }, etag: 'a' }));
+        await settle();
+        expect(jlDefaultAction('Intro', MediaSegmentAction.None)).toBe(MediaSegmentAction.AskToSkip);
+        expect(jlDefaultAction('Recap', MediaSegmentAction.AskToSkip)).toBe(MediaSegmentAction.None);
+        expect(currentPreferences().etag).toBe('b');
+    });
+
+    it('applyPreferences geldt direct in de speler', async () => {
+        await activate({});
+        applyPreferences({ intro: 'skip' }, 'x');
+        expect(jlDefaultAction('Intro', MediaSegmentAction.None)).toBe(MediaSegmentAction.Skip);
+        expect(localStorage.length).toBe(0);
+    });
+});

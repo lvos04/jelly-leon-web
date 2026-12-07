@@ -1660,6 +1660,22 @@ def playback_part(api: Api, args: argparse.Namespace, report: Report, creds: dic
     terugval_proef.summary(report)
 
 
+def segments_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
+    """--segmenten: testfilm in een eigen bibliotheek, daarna de proef van de segmentenplugin per layout."""
+    import segmenten_proef  # noqa: PLC0415 - alleen nodig bij --segmenten
+    import terugval_proef  # noqa: PLC0415
+
+    film_id = terugval_proef.films_library(api, report, ids["token"], ids["admin_id"], args.scan_timeout)
+    if not film_id:
+        return
+    for layout in args.layouts:
+        try:
+            segmenten_proef.segmenten_phase(base, args, report, creds, ids, film_id, layout)
+        except Exception as exc:  # noqa: BLE001 - elke browserfout is een mislukte stap
+            report.add(f"[{layout.capitalize()}] segmentenproef zonder onverwachte fout", False,
+                       f"{type(exc).__name__}: {' | '.join(str(exc).splitlines()[:12])[:900]}")
+
+
 def skip_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
     """--overslaan: testfilm in een eigen bibliotheek, daarna de skip-proef per layout (skip_proef.py)."""
     import skip_proef  # noqa: PLC0415 - alleen nodig bij --overslaan
@@ -1722,6 +1738,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--overslaan", dest="skip", choices=("afwezig", "mock"), default=None,
                         help="afwezig: stock/module uit, de skip-knop is gelijk aan upstream; mock: segmenten en route 17 "
                              "in de browser beantwoord, met SyncPlay-groep (alleen lokaal, B03-076)")
+    parser.add_argument("--segmenten", dest="segments", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: plugin niet geladen, geen hint, geen knop en geen verzoek; mock: routes van module "
+                             "Segments in de browser beantwoord (alleen lokaal, B03-075/B03-076, S-G4-46)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1759,6 +1778,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.skip == "mock" and args.mode != "fork":
         print("FOUT: --overslaan mock kan alleen met --modus fork (de stock-webclient heeft de skip-haken niet)", file=sys.stderr)
         return 3
+    if args.segments == "mock" and args.mode != "fork":
+        print("FOUT: --segmenten mock kan alleen met --modus fork (de stock-webclient heeft de plugin niet)", file=sys.stderr)
+        return 3
+    if args.segments and args.url:
+        print("FOUT: --segmenten vraagt een eigen server (geen --url)", file=sys.stderr)
+        return 3
     if args.skip and args.url:
         print("FOUT: --overslaan vraagt een eigen server (geen --url)", file=sys.stderr)
         return 3
@@ -1792,7 +1817,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.url:
             try:
                 dirs = prepare_dirs(work)
-                if args.playback or args.skip:
+                if args.playback or args.skip or args.segments:
                     import terugval_proef  # noqa: PLC0415 - alleen nodig bij --afspelen
 
                     film = terugval_proef.make_film(work / "films", args.image, dirs.user)
@@ -1813,6 +1838,8 @@ def main(argv: list[str] | None = None) -> int:
                     playback_part(api, args, report, creds, ids, base)
                 if args.skip:
                     skip_part(api, args, report, creds, ids, base)
+                if args.segments:
+                    segments_part(api, args, report, creds, ids, base)
             except ImportError:
                 print("FOUT: playwright ontbreekt (pip install -r tools/jelly-leon-web/requirements-dev.txt)", file=sys.stderr)
                 report.add("browserdeel uitgevoerd", False, "playwright ontbreekt: browserstappen niet uitgevoerd")
