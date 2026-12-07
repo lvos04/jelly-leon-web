@@ -34,6 +34,10 @@ Stappen (elk met eigen resultaat in het rapport):
           geen menupunt op de upstream-pagina Afspelen en geen schrijfverzoek; bij mock (alleen lokaal) beantwoordt de
           browser E6/E7/E8/E8b: menupunt, rol en regels, proef zonder geschikte titel, afwijzen (E7 met If-Match en
           Idempotency-Key), vergeten na bevestiging (E8), kinderprofiel zonder knoppen en geen eigen browseropslag
+          Met --scenes: de scènezoeker (JLW-0010, B03-008): bij afwezig (stock/module uit) geen menupunt op de
+          upstream-zoekpagina en geen eigen element erin; bij mock (alleen lokaal) beantwoordt de browser
+          GET /media/v1/search: menupunt, zoekterm → titel, tijdcode en cue, "Afspelen vanaf hier" start met de tijdcode
+          in ticks, leeg, fout en een kinderprofiel dat alleen "Geen treffer" ziet; een netwerkfout laat de upstream-zoekpagina werken
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -135,6 +139,13 @@ DEVICE_PAGE = "#jlDevicePage .jlDevicePage"
 DEVICE_NO_TITLE = "Geen titel met dit formaat gevonden"
 DEVICE_KID_TEXT = "Op een kinderprofiel kun je hier niets wijzigen."
 DEVICE_MODULE_OFF = "Dit onderdeel is niet beschikbaar op deze server."
+SCENES_GLOB = "**/media/v1/search*"
+SCENES_PATH = "/media/v1/search"
+SCENES_MENU_LINK = "#searchPage .jlScenesMenuLink"
+SCENES_PAGE = "#jlScenesPage .jlScenesPage"
+SCENES_TERM = "testzin"
+SCENES_CUE = "Dit is een testzin uit de mock"
+SCENES_START_MS = 65_000
 # Enige browseropslag die het scherm mag zetten (contract S-G4-21: lokale opt-in per apparaat).
 DEVICE_ALLOWED_STORAGE_PREFIX = "jl_device_client_advice:"
 DEVICE_STORAGE_PATTERN = re.compile(r"^jl|jelly.?leon|apparaat|device", re.IGNORECASE)
@@ -893,6 +904,154 @@ def device_page_absent_phase(page, base: str, ids: dict, report: Report, tag: st
     report.add(f"{tag} Dit apparaat (g): geen schrijfverzoek naar module Devices", not writes, f"verzoeken {writes}")
 
 
+def scenes_mock_handler(state: dict, item_id: str, seen: list[dict]):
+    """Beantwoordt GET /media/v1/search namens module subtitles (alleen lokaal, bij --scenes mock).
+
+    state["mode"]: "aan" (normaal), "kind" (alleen lege lijsten, zoals een verborgen item: EX36), "netwerk" (afbreken)."""
+    def handle(route) -> None:
+        req = route.request
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(req.url).query)
+        q = (query.get("q") or [""])[0]
+        seen.append({"q": q, "mode": state["mode"]})
+        if state["mode"] == "netwerk":
+            route.abort()
+            return
+        items: list[dict] = []
+        if state["mode"] == "aan" and q == SCENES_TERM:
+            items = [{"item_id": item_id, "name": "Mock-titel", "reason": "ondertiteltekst", "hits_total": 1,
+                      "hits": [{"track_key": "emb:1", "language": "nld", "start_ms": SCENES_START_MS,
+                                "end_ms": SCENES_START_MS + 2000, "text": SCENES_CUE}]}]
+        if state["mode"] == "aan" and q == "fout":
+            route.fulfill(status=500, content_type="application/json", body=json.dumps({"code": "internal"}))
+            return
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"source": "ondertitels", "total": len(items), "items": items, "next_cursor": None}))
+
+    return handle
+
+
+def scenes_open_search(page, base: str) -> None:
+    from playwright.sync_api import Error as PlaywrightError
+
+    page.goto(f"{base}/web/#/search?query=Sinus", wait_until="domcontentloaded")
+    try:
+        page.locator(".searchResults").get_by_text(TRACK_NAME).first.wait_for(state="visible", timeout=30000)
+    except PlaywrightError:
+        pass
+
+
+def scenes_search(page, term: str) -> None:
+    from playwright.sync_api import Error as PlaywrightError
+
+    page.locator(f"{SCENES_PAGE} .jlScenesInput").fill(term)
+    page.locator(f"{SCENES_PAGE} .jlScenesSubmit").click()
+    try:
+        page.wait_for_function(
+            "() => { const p = document.querySelector('#jlScenesPage .jlScenesPage'); "
+            "return p && p.querySelector('.jlScenesStatus').textContent !== 'Zoeken…' "
+            "&& (p.querySelector('.jlScenesStatus').textContent !== 'Typ minstens twee tekens.'); }")
+    except PlaywrightError:
+        pass
+
+
+def scenes_mock_phase(page, base: str, ids: dict, report: Report, tag: str, state: dict, seen: list[dict]) -> None:
+    """--scenes mock: menupunt, zoeken, afspelen op de tijdcode, leeg, fout, kind (c) en netwerkfout (b)."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    scenes_open_search(page, base)
+    link = page.locator(SCENES_MENU_LINK)
+    try:
+        link.first.wait_for(state="visible", timeout=30000)
+    except PlaywrightError:
+        pass
+    report.add(f"{tag} Scènezoeker: menupunt op de upstream-zoekpagina (module aan)", link.count() == 1,
+               f"menupunten {link.count()}, zoekverzoeken {[r['q'] for r in seen]}")
+    try:
+        link.first.click()
+        page.locator(f"{SCENES_PAGE} .jlScenesInput").wait_for(state="visible", timeout=30000)
+    except PlaywrightError:
+        pass
+    scenes_search(page, SCENES_TERM)
+    text = page.locator(SCENES_PAGE).inner_text() if page.locator(SCENES_PAGE).count() else ""
+    shown = (page.locator(f"{SCENES_PAGE} .jlScenesTitle").all_inner_texts(),
+             page.locator(f"{SCENES_PAGE} .jlScenesTime").all_inner_texts(),
+             page.locator(f"{SCENES_PAGE} .jlScenesCue").all_inner_texts())
+    report.add(f"{tag} Scènezoeker: zoekterm geeft titel, tijdcode en cue als reden",
+               shown == (["Mock-titel"], ["01:05"], [SCENES_CUE]), f"getoond {shown}")
+    started: list[str] = []
+
+    def track(req) -> None:
+        if ids["item_id"] in req.url or ids["item_id"] in (req.post_data or ""):
+            started.append(f"{req.method} {urllib.parse.unquote(req.url)} {req.post_data or ''}")
+
+    page.on("request", track)
+    try:
+        page.locator(f"{SCENES_PAGE} .jlScenesPlay").click()
+        page.wait_for_timeout(5000)
+    except PlaywrightError as exc:
+        report.facts[f"scenes_afspelen_fout_{tag}"] = str(exc).splitlines()[0][:200]
+    page.remove_listener("request", track)
+    ticks = str(SCENES_START_MS * 10_000)
+    with_ticks = [r for r in started if ticks in r]
+    report.add(f"{tag} Scènezoeker: 'Afspelen vanaf hier' start de upstream-speler op de tijdcode ({ticks} ticks)",
+               bool(with_ticks), f"verzoeken met de ticks {len(with_ticks)} van {len(started)}; url {page.url.split('#')[-1]}")
+    page.goto(f"{base}/web/#/jellyleon/scenes", wait_until="domcontentloaded")
+    page.locator(f"{SCENES_PAGE} .jlScenesInput").wait_for(state="visible", timeout=30000)
+    scenes_search(page, "niets")
+    empty = page.locator(f"{SCENES_PAGE} .jlScenesStatus").inner_text()
+    scenes_search(page, "fout")
+    failed = page.locator(f"{SCENES_PAGE} .jlScenesStatus").inner_text()
+    report.add(f"{tag} Scènezoeker: toestanden leeg en fout", empty == "Geen treffer" and failed == "Zoeken lukt nu niet.",
+               f"leeg {empty!r}, fout {failed!r}")
+    state["mode"] = "kind"
+    page.reload(wait_until="domcontentloaded")
+    page.locator(f"{SCENES_PAGE} .jlScenesInput").wait_for(state="visible", timeout=30000)
+    scenes_search(page, SCENES_TERM)
+    kid_text = page.locator(SCENES_PAGE).inner_text()
+    report.add(f"{tag} Scènezoeker (c): kinderprofiel ziet alleen wat de server geeft, niets aangevuld",
+               "Geen treffer" in kid_text and "Mock-titel" not in kid_text and SCENES_CUE not in kid_text
+               and page.locator(f"{SCENES_PAGE} .jlScenesPlay").count() == 0, f"scherm {kid_text[:120]!r}")
+    state["mode"] = "netwerk"
+    scenes_open_search(page, base)
+    page.wait_for_timeout(2000)
+    upstream = page.locator(".searchResults").get_by_text(TRACK_NAME).count()
+    report.add(f"{tag} Scènezoeker (b): netwerkfout in de fork-code laat de upstream-zoekpagina werken",
+               upstream > 0 and page.locator(SCENES_MENU_LINK).count() == 0,
+               f"upstream-treffers {upstream}, menupunten {page.locator(SCENES_MENU_LINK).count()}")
+    state["mode"] = "aan"
+
+
+def scenes_absent_phase(page, base: str, report: Report, tag: str, fork: bool) -> None:
+    """--scenes afwezig (stock/module uit): geen menupunt en geen eigen element in de upstream-zoekpagina."""
+    from playwright.sync_api import Error as PlaywrightError
+
+    statuses: list[int] = []
+
+    def track_response(resp) -> None:
+        if urllib.parse.urlsplit(resp.url).path.endswith(SCENES_PATH):
+            statuses.append(resp.status)
+
+    page.on("response", track_response)
+    scenes_open_search(page, base)
+    page.wait_for_timeout(3000)
+    upstream = page.locator(".searchResults").get_by_text(TRACK_NAME).count()
+    own = page.locator("#searchPage [class*='jlScenes']").count()
+    report.add(f"{tag} Scènezoeker (a): geen menupunt, upstream-zoekpagina werkt en bevat niets eigens",
+               own == 0 and upstream > 0, f"eigen elementen {own}, upstream-treffers {upstream}, statussen {statuses}")
+    if fork:
+        page.goto(f"{base}/web/#/jellyleon/scenes", wait_until="domcontentloaded")
+        try:
+            page.locator(f"{SCENES_PAGE} .jlScenesInput").wait_for(state="visible", timeout=30000)
+            scenes_search(page, SCENES_TERM)
+            shown = page.locator(f"{SCENES_PAGE} .jlScenesStatus").inner_text()
+        except PlaywrightError:
+            shown = ""
+        report.add(f"{tag} Scènezoeker (a): directe route zonder module toont alleen de melding",
+                   shown == DEVICE_MODULE_OFF and page.locator(f"{SCENES_PAGE} .jlScenesPlay").count() == 0,
+                   f"melding {shown!r}")
+    page.remove_listener("response", track_response)
+
+
 def extract_audio_containers(url: str) -> list[str] | None:
     """Leest DirectPlay-audiocontainers uit `GET /Audio/.../universal?...&Container=...`."""
     if "/Audio/" not in url:
@@ -1283,6 +1442,11 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
             td_seen: list[dict] = []
             if this_device == "mock":
                 context.route(DEVICE_SELF_GLOB, device_self_mock_handler(td_state, td_seen))
+            scenes = getattr(args, "scenes", None)
+            sc_state = {"mode": "aan"}
+            sc_seen: list[dict] = []
+            if scenes == "mock":
+                context.route(SCENES_GLOB, scenes_mock_handler(sc_state, ids["item_id"], sc_seen))
             page = context.new_page()
             if device_profile is not None:
                 def track_device_profile_req(req) -> None:
@@ -1361,6 +1525,10 @@ def ui_phase(base: str, args: argparse.Namespace, report: Report, creds: dict, i
                 shot(page, out, f"{prefix}-1440-dit-apparaat-kind", args.screenshots)
             elif this_device == "afwezig":
                 device_page_absent_phase(page, base, ids, report, tag, args.mode == "fork")
+            if scenes == "mock":
+                scenes_mock_phase(page, base, ids, report, tag, sc_state, sc_seen)
+            elif scenes == "afwezig":
+                scenes_absent_phase(page, base, report, tag, args.mode == "fork")
 
             page.goto(f"{base}/web/#/search?query=Sinus", wait_until="domcontentloaded")
             try:
@@ -1527,6 +1695,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dit-apparaat", dest="this_device", choices=("afwezig", "mock"), default=None,
                         help="afwezig: geen menupunt 'Dit apparaat' (stock/module uit, upstream-pagina ongewijzigd); "
                              "mock: E6/E7/E8/E8b in de browser beantwoord (alleen lokaal, B03-066 W4/W5)")
+    parser.add_argument("--scenes", dest="scenes", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: geen menupunt en niets eigens op de upstream-zoekpagina (stock/module uit); "
+                             "mock: GET /media/v1/search in de browser beantwoord (alleen lokaal, B03-008)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1557,6 +1728,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if args.this_device == "mock" and args.mode != "fork":
         print("FOUT: --dit-apparaat mock kan alleen met --modus fork (de stock-webclient heeft dat scherm niet)", file=sys.stderr)
+        return 3
+    if args.scenes == "mock" and args.mode != "fork":
+        print("FOUT: --scenes mock kan alleen met --modus fork (de stock-webclient heeft de scènezoeker niet)", file=sys.stderr)
         return 3
     if args.playback and (args.url or args.fallback_runs < 1):
         print("FOUT: --afspelen vraagt een eigen server (geen --url) en --terugval-runs ≥ 1", file=sys.stderr)

@@ -40,7 +40,7 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0007 | Haak H-ITEMDETAILS: kwaliteitslabel op de detailpagina | haak (één import en één aanroep) | actief |
 | JLW-0008 | Haak H-DEVICEPROFILE: rolbepaling, capability-probe en profieladvies | haak (één import en één aanroep) | actief |
 | JLW-0009 | Haak H-PLAYBACKINFO: blok "Jelly Leon" in Playback Info | haak (één import en één aanroep) | actief |
-| JLW-0010 | Haak H-ROUTE: eigen gebruikersroute "Dit apparaat" (Modern en Legacy) | haak (één import en één aanroep per layout) en routepagina | actief |
+| JLW-0010 | Haak H-ROUTE: eigen gebruikersroutes "Dit apparaat" en scènezoeker (Modern en Legacy) | haak (één import en één aanroep per layout) en routepagina | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -167,21 +167,21 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Test | `src/jelly-leon/playback/playbackInfo.test.ts` (eerst "Gegevens ophalen…", daarna de uitleg; 500 met `trace_id`; negatief b: 404, 501 en time-out laten het upstream-blok ongewijzigd; negatief a: plugin of module uit zonder verzoek; negatief c: geforceerde fout). `src/jelly-leon/playback/explain.test.ts` (W1/W2, BG-29 a, HTML-veiligheid), `controller.test.ts` en `stall.test.ts` (webplugin). Browser: `tools/jelly-leon-web/e2e/terugval_proef.py` (JLT-41). Ankercontrole UG-WEB-6 in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream `getTranscodingStats` (signatuur, het blok `TranscodeReasons` of de vorm `{ label, value }` van `sessionStats`), dan faalt UG-WEB-6 of geeft de herbasis een conflict; de aanroep moet dan mee. |
 
-## JLW-0010 — Haak H-ROUTE: eigen gebruikersroute "Dit apparaat" (Modern en Legacy)
+## JLW-0010 — Haak H-ROUTE: eigen gebruikersroutes "Dit apparaat" en scènezoeker (Modern en Legacy)
 
 | Veld | Waarde |
 |---|---|
 | Status | actief |
 | Sinds | 2026-12-06 (S-G4-41, golf 4) |
-| B03-taak | B03-066 (W4 scherm "Dit apparaat", W5 bevestigingsproef), JLT-42 (deel web) |
+| B03-taak | B03-066 (W4 scherm "Dit apparaat", W5 bevestigingsproef), JLT-42 (deel web), B03-008 (scènezoeker, webdeel, S-G4-50) |
 | Doel | Eigen gebruikersroute `#/jellyleon/apparaat` voor het scherm "Instellingen → Afspelen → Dit apparaat" (rol, gemeten mogelijkheden, regels uit E6, knoppen voor E2/E7/E8, opt-in E8b en de bevestigingsproef). Het menupunt staat alleen op de upstream-pagina "Afspelen" als module Devices op deze server antwoordt. |
-| Bestanden | `src/apps/modern/routes/asyncRoutes/user.ts`, `src/apps/legacy/routes/asyncRoutes/user.ts`, `src/apps/legacy/routes/jellyLeon/device.tsx` |
+| Bestanden | `src/apps/modern/routes/asyncRoutes/user.ts`, `src/apps/legacy/routes/asyncRoutes/user.ts`, `src/apps/legacy/routes/jellyLeon/device.tsx`, `src/apps/legacy/routes/jellyLeon/scenes.tsx` |
 | Wijziging | Per layout één import (`import { jlUserRoutes } from 'jelly-leon/hooks/routes';`) en één aanroep `...jlUserRoutes()` aan het eind van `ASYNC_USER_ROUTES` (de vorige laatste regel kreeg een komma). Nieuw bestand `src/apps/legacy/routes/jellyLeon/device.tsx` (één regel: `export { default } from 'jelly-leon/device/DevicePage';`): `importRoute` laadt een route zonder type uit `src/apps/legacy/routes/<page>` (UG-WEB-24), voor beide layouts. De rest staat in `src/jelly-leon/hooks/routes.ts` en `src/jelly-leon/device/`. |
 | Foutgrens | `jlUserRoutes()` is synchroon, gooit nooit en importeert bij het laden niets dat kan falen; bij een fout komt er geen eigen route bij en blijven de upstream-routes gelijk. Het scherm zelf laadt pas bij navigatie. Het menupunt komt via een luisteraar op `viewshow` (UG-WEB-25) op de pagina `mypreferencesplayback` (UG-WEB-26) en alleen na E6 200 voor de eigen gebruiker; bij 404, 501, een fout of de pagina van een andere gebruiker blijft de pagina exact upstream. |
 | Waarom geen plugin/configuratie | Stap 1-4: `config.json` → `menuLinks` zet alleen links in het zijmenu, niet in de instellingen, en een webplugin kan geen route aan de React-router toevoegen; `ASYNC_USER_ROUTES` is per layout een vaste lijst. Zonder deze aanroep bestaat de route niet. |
 | Upstream-PR-kans | Klein: upstream heeft geen uitbreidingspunt voor routes. |
 | Test | `src/jelly-leon/hooks/routes.test.ts` (precies één import en één aanroep per bestand, upstream-routes behouden plus de eigen route in beide layouts, kopie per aanroep, foutgrens geeft `[]`, menupunt alleen op de pagina Afspelen). `src/jelly-leon/device/menuLink.test.ts` (negatief g: 404, 501, 500 en een andere gebruiker laten de pagina exact gelijk). `src/jelly-leon/device/page.test.ts` en `trial.test.ts` (toestanden, knoppen, negatieve gevallen a-f). Browser: `tools/jelly-leon-web/e2e/web_smoke.py --dit-apparaat mock` (fork) en `--dit-apparaat afwezig` (fork en stock); tooltests in `tools/jelly-leon-web/tests/test_web_smoke_this_device.py`. Ankercontrole UG-WEB-4, 5 en 24 t/m 26 in `UPSTREAM_GEDRAG.md`. |
-| Bekend bij volgende sync | Verandert upstream `ASYNC_USER_ROUTES`, `importRoute` (map of standaardtype), de `viewshow`-gebeurtenis of de pagina `mypreferencesplayback`, dan faalt UG-WEB-4/5/24/25/26 of geeft de herbasis een conflict. De scènezoeker (B03-008) gebruikt later dezelfde aanroep (een extra regel in `JL_USER_ROUTES`, geen nieuwe haak). |
+| Bekend bij volgende sync | Verandert upstream `ASYNC_USER_ROUTES`, `importRoute` (map of standaardtype), de `viewshow`-gebeurtenis of de pagina `mypreferencesplayback`, dan faalt UG-WEB-4/5/24/25/26 of geeft de herbasis een conflict. De scènezoeker (B03-008, S-G4-50) gebruikt dezelfde aanroep: één extra regel in `JL_USER_ROUTES` (`jellyleon/scenes`, pagina `jellyLeon/scenes`) en een tweede tak in de `viewshow`-luisteraar; geen nieuwe haak en geen nieuw upstream-bestand. Het menupunt "Zoeken in ondertitels" komt bovenaan de upstream-zoekpagina (`#searchPage`, UG-WEB-27/28) en alleen als `GET /media/v1/search` antwoordt; bij 404, 501, 401, 403, een fout of een ongeldig antwoord blijft de zoekpagina exact upstream. Tests: `src/jelly-leon/scenes/scenes.test.ts` en `hooks/routes.test.ts`; browser: `web_smoke.py --scenes afwezig|mock`. |
 
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 

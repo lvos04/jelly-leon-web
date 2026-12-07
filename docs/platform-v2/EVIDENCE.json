@@ -348,5 +348,15 @@
     "opmerking": "webdeel; beoordeling van beeld op een echt HDR-scherm NIET GEVALIDEERD (hardware)",
     "repo": "jelly-leon-web",
     "bijgewerkt": "2026-12-06"
+  },
+  {
+    "id": "B03-008",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel (S-G4-50): scènezoeker in src/jelly-leon/scenes/ achter haak H-ROUTE (JLW-0010): route #/jellyleon/scenes (pagina src/apps/legacy/routes/jellyLeon/scenes.tsx) en menupunt 'Zoeken in ondertitels' bovenaan de upstream-zoekpagina, alleen als GET /media/v1/search antwoordt (ankers UG-WEB-27 en 28). Per treffer titel (name), tijdcode (MM:SS of HH:MM:SS) en de cue als reden; 'Afspelen vanaf hier' start de upstream-speler met startPositionTicks = start_ms x 10000. Toestanden laden, leeg ('Geen treffer'), fout, module uit (404/501: geen menupunt, zoekpagina gelijk aan stock) en meer resultaten via next_cursor. De client toont alleen serverdata: ongeldige treffers vallen weg, niets wordt aangevuld; tekst via textContent. vitest 522/522 (scenes.test.ts, hooks/routes.test.ts; rood-groen met twee mutaties). Browser (Chromium headless, officiële serverimage 12.4, Modern en Legacy): web_smoke.py --modus fork --scenes mock 59/59 (menupunt, zoekterm → titel/tijdcode/cue, afspelen met 650000000 ticks, leeg, fout, (c) kind ziet alleen 'Geen treffer', (b) netwerkfout laat upstream-zoeken werken), --modus fork --scenes afwezig 51/51 en --modus stock --scenes afwezig 43/43 ((a) geen menupunt en geen eigen element in de zoekpagina). Tooltests test_web_smoke_scenes.py (totaal 343 pytest).",
+    "blokkade": "NIET GEVALIDEERD (hardware): echte tv's en apparaten; zie N-P6-09.",
+    "opmerking": "Alleen het webdeel; het serverdeel staat in S-G4-49. Zoeken op ondertiteltekst; omschrijving en spraak wachten op BG-06 (P5).",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-07"
   }
 ]

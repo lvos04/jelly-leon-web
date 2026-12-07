@@ -44,6 +44,8 @@ Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin
 | UG-WEB-24 | H-ROUTE: een asynchrone route zonder type laadt als Legacy uit `apps/legacy/routes/<page>` (beide layouts) | `src/components/router/AsyncRoute.tsx` | `apps/legacy/routes/\$\{page\}[\s\S]*?type = AppType\.Legacy` | F5 (W4), JLW-0010 | anker |
 | UG-WEB-25 | De viewManager meldt een getoonde pagina met `viewshow` (bubbelt, `detail.params`) | `src/components/viewManager/viewManager.js` | `view\.dispatchEvent\(new CustomEvent\('viewshow', eventDetail\)\);[\s\S]*?params,[\s\S]*?bubbles: true,` | F5 (W4, menupunt "Dit apparaat"), JLW-0010 | anker |
 | UG-WEB-26 | Pagina "Afspelen" (`mypreferencesplayback`) met de instellingen in `.settingsContainer` | `src/apps/legacy/controllers/user/playback/index.html` | `<div class="settingsContainer` | F5 (W4, plek van het menupunt), JLW-0010 | anker |
+| UG-WEB-27 | De React-`Page` meldt een getoonde pagina met `viewshow` op haar eigen element (bubbelt) | `src/components/Page.tsx` | `element\.current\?\.dispatchEvent\(new CustomEvent\('viewshow', event\)\);` | B03-008 (menupunt scènezoeker), JLW-0010 | anker |
+| UG-WEB-28 | De upstream-zoekpagina (Legacy en Modern) is een `Page` met `id='searchPage'` | `src/apps/legacy/routes/search.tsx` | `id='searchPage'` | B03-008 (plek van het menupunt), JLW-0010 | anker |
 
 Regels voor dit register:
 

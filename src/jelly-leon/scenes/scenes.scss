@@ -1,0 +1,30 @@
+// Jelly Leon: opmaak van de scènezoeker (B03-008); verder de upstream-klassen.
+.jlScenesForm {
+    display: flex;
+    gap: 0.6em;
+    margin-bottom: 1em;
+}
+
+.jlScenesInput {
+    flex: 1;
+}
+
+.jlScenesItem {
+    margin-bottom: 1.5em;
+}
+
+.jlScenesHit {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    margin-bottom: 0.4em;
+}
+
+.jlScenesTime {
+    font-variant-numeric: tabular-nums;
+    min-width: 5em;
+}
+
+.jlScenesReason {
+    flex: 1;
+}
