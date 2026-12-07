@@ -34,7 +34,7 @@ export interface ControllerDeps {
     playing: () => PlayingNow | undefined;
     /** Module Segments aan? (route 17 antwoordde; zie `skipHooks`.) */
     moduleActive: () => boolean;
-    /** De voorkeur zoals het geheugen die kent, en het verversen na een geslaagde PUT. */
+    /** De voorkeur zoals het geheugen die kent, en het verversen na een gelukte PUT. */
     preferences: () => { actions: Readonly<Record<string, unknown>>, etag: string };
     applyPreferences: (actions: Record<string, unknown>, etag: string) => void;
     onStart: (handler: () => void) => () => void;

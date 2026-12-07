@@ -124,7 +124,7 @@ export function currentPreferences(): { active: boolean, actions: Readonly<Recor
     return { active: moduleActive(), actions: { ...actions }, etag };
 }
 
-/** Na een geslaagde PUT: de nieuwe voorkeur geldt direct in de speler, zonder op de TTL te wachten. */
+/** Na een gelukte PUT: de nieuwe voorkeur geldt direct in de speler, zonder op de TTL te wachten. */
 export function applyPreferences(next: Record<string, unknown>, nextEtag: string): void {
     state = 'on';
     actions = { ...next };
