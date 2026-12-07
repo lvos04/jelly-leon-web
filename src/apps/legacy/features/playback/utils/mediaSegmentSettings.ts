@@ -3,6 +3,7 @@ import { MediaSegmentType } from '@jellyfin/sdk/lib/generated-client/models/medi
 import { UserSettings } from 'scripts/settings/userSettings';
 
 import { MediaSegmentAction } from '../constants/mediaSegmentAction';
+import { jlDefaultAction } from 'jelly-leon/segments/skipHooks';
 
 const PREFIX = 'segmentTypeAction';
 const DEFAULT_ACTIONS: Partial<Record<MediaSegmentType, MediaSegmentAction>> = {
@@ -16,5 +17,5 @@ export function getMediaSegmentAction(userSettings: UserSettings, type: MediaSeg
     const action = userSettings.get(getId(type), false);
     const defaultAction = DEFAULT_ACTIONS[type] || MediaSegmentAction.None;
 
-    return action ? action as MediaSegmentAction : defaultAction;
+    return action ? action as MediaSegmentAction : jlDefaultAction(type, defaultAction);
 }

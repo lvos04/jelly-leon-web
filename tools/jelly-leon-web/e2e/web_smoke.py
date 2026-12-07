@@ -1660,6 +1660,27 @@ def playback_part(api: Api, args: argparse.Namespace, report: Report, creds: dic
     terugval_proef.summary(report)
 
 
+def skip_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
+    """--overslaan: testfilm in een eigen bibliotheek, daarna de skip-proef per layout (skip_proef.py)."""
+    import skip_proef  # noqa: PLC0415 - alleen nodig bij --overslaan
+    import terugval_proef  # noqa: PLC0415
+
+    film_id = terugval_proef.films_library(api, report, ids["token"], ids["admin_id"], args.scan_timeout)
+    if not film_id:
+        return
+    creds["tweede_user"], creds["tweede_password"] = "jl-tweede", secrets.token_urlsafe(18)
+    report.secrets.append(creds["tweede_password"])
+    status, _ = api.json("POST", "/Users/New", token=ids["token"],
+                         body={"Name": creds["tweede_user"], "Password": creds["tweede_password"]})
+    report.add("tweede gewone gebruiker voor de SyncPlay-proef", status == 200, f"HTTP {status}")
+    for layout in args.layouts:
+        try:
+            skip_proef.skip_phase(base, args, report, creds, ids, film_id, layout)
+        except Exception as exc:  # noqa: BLE001 - elke browserfout is een mislukte stap
+            report.add(f"[{layout.capitalize()}] skip-proef zonder onverwachte fout", False,
+                       f"{type(exc).__name__}: {str(exc).splitlines()[0][:300]}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Web-client-smoketest (headless Chromium, officiële serverimage).")
     parser.add_argument("--modus", dest="mode", choices=("fork", "stock"), default="fork")
@@ -1698,6 +1719,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--scenes", dest="scenes", choices=("afwezig", "mock"), default=None,
                         help="afwezig: geen menupunt en niets eigens op de upstream-zoekpagina (stock/module uit); "
                              "mock: GET /media/v1/search in de browser beantwoord (alleen lokaal, B03-008)")
+    parser.add_argument("--overslaan", dest="skip", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: stock/module uit, de skip-knop is gelijk aan upstream; mock: segmenten en route 17 "
+                             "in de browser beantwoord, met SyncPlay-groep (alleen lokaal, B03-076)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1732,6 +1756,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.scenes == "mock" and args.mode != "fork":
         print("FOUT: --scenes mock kan alleen met --modus fork (de stock-webclient heeft de scènezoeker niet)", file=sys.stderr)
         return 3
+    if args.skip == "mock" and args.mode != "fork":
+        print("FOUT: --overslaan mock kan alleen met --modus fork (de stock-webclient heeft de skip-haken niet)", file=sys.stderr)
+        return 3
+    if args.skip and args.url:
+        print("FOUT: --overslaan vraagt een eigen server (geen --url)", file=sys.stderr)
+        return 3
     if args.playback and (args.url or args.fallback_runs < 1):
         print("FOUT: --afspelen vraagt een eigen server (geen --url) en --terugval-runs ≥ 1", file=sys.stderr)
         return 3
@@ -1762,7 +1792,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.url:
             try:
                 dirs = prepare_dirs(work)
-                if args.playback:
+                if args.playback or args.skip:
                     import terugval_proef  # noqa: PLC0415 - alleen nodig bij --afspelen
 
                     film = terugval_proef.make_film(work / "films", args.image, dirs.user)
@@ -1781,6 +1811,8 @@ def main(argv: list[str] | None = None) -> int:
                     ui_phase(base, args, report, creds, ids, layout=layout, api=api)
                 if args.playback:
                     playback_part(api, args, report, creds, ids, base)
+                if args.skip:
+                    skip_part(api, args, report, creds, ids, base)
             except ImportError:
                 print("FOUT: playwright ontbreekt (pip install -r tools/jelly-leon-web/requirements-dev.txt)", file=sys.stderr)
                 report.add("browserdeel uitgevoerd", False, "playwright ontbreekt: browserstappen niet uitgevoerd")

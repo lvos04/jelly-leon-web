@@ -8,6 +8,7 @@ import { TICKS_PER_MILLISECOND, TICKS_PER_SECOND } from 'constants/time';
 import { ServerConnections } from 'lib/jellyfin-apiclient';
 import { currentSettings as userSettings } from 'scripts/settings/userSettings';
 import type { PlayerState } from 'types/playbackStopInfo';
+import { jlAskInsteadOfSkip } from 'jelly-leon/segments/skipHooks';
 import type { Event } from 'utils/events';
 
 import { getMediaSegmentAction } from './mediaSegmentSettings';
@@ -40,6 +41,10 @@ class MediaSegmentManager extends PlaybackSubscriber {
             console.info('[MediaSegmentManager] ignoring skipping segment that has been seeked back into', mediaSegment);
             this.isLastSegmentIgnored = true;
         } else if (mediaSegment.EndTicks) {
+            if (jlAskInsteadOfSkip()) {
+                this.promptToSkip(mediaSegment);
+                return;
+            }
             // If there is an end time, seek to it
             // Do not skip if duration < 1s to avoid slow stream changes
             if (mediaSegment.StartTicks && mediaSegment.EndTicks - mediaSegment.StartTicks < TICKS_PER_SECOND) {

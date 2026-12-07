@@ -41,6 +41,9 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0008 | Haak H-DEVICEPROFILE: rolbepaling, capability-probe en profieladvies | haak (één import en één aanroep) | actief |
 | JLW-0009 | Haak H-PLAYBACKINFO: blok "Jelly Leon" in Playback Info | haak (één import en één aanroep) | actief |
 | JLW-0010 | Haak H-ROUTE: eigen gebruikersroutes "Dit apparaat" en scènezoeker (Modern en Legacy) | haak (één import en één aanroep per layout) en routepagina | actief |
+| JLW-0011 | Haak H-SKIPTEXT: knoptekst per segmenttype op de skip-knop | haak (één import en één aanroep) | actief |
+| JLW-0012 | Haak H-SEGACTION: standaardactie en voorkeur per gebruiker voor segmenten | haak (één import en één aanroep) | actief |
+| JLW-0013 | Haak H-SYNCPLAY-SKIP: in een SyncPlay-groep eerst vragen in plaats van overslaan | haak (één import en één aanroep) | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -183,6 +186,54 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Test | `src/jelly-leon/hooks/routes.test.ts` (precies één import en één aanroep per bestand, upstream-routes behouden plus de eigen route in beide layouts, kopie per aanroep, foutgrens geeft `[]`, menupunt alleen op de pagina Afspelen). `src/jelly-leon/device/menuLink.test.ts` (negatief g: 404, 501, 500 en een andere gebruiker laten de pagina exact gelijk). `src/jelly-leon/device/page.test.ts` en `trial.test.ts` (toestanden, knoppen, negatieve gevallen a-f). Browser: `tools/jelly-leon-web/e2e/web_smoke.py --dit-apparaat mock` (fork) en `--dit-apparaat afwezig` (fork en stock); tooltests in `tools/jelly-leon-web/tests/test_web_smoke_this_device.py`. Ankercontrole UG-WEB-4, 5 en 24 t/m 26 in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream `ASYNC_USER_ROUTES`, `importRoute` (map of standaardtype), de `viewshow`-gebeurtenis of de pagina `mypreferencesplayback`, dan faalt UG-WEB-4/5/24/25/26 of geeft de herbasis een conflict. De scènezoeker (B03-008, S-G4-50) gebruikt dezelfde aanroep: één extra regel in `JL_USER_ROUTES` (`jellyleon/scenes`, pagina `jellyLeon/scenes`) en een tweede tak in de `viewshow`-luisteraar; geen nieuwe haak en geen nieuw upstream-bestand. Het menupunt "Zoeken in ondertitels" komt bovenaan de upstream-zoekpagina (`#searchPage`, UG-WEB-27/28) en alleen als `GET /media/v1/search` antwoordt; bij 404, 501, 401, 403, een fout of een ongeldig antwoord blijft de zoekpagina exact upstream. Tests: `src/jelly-leon/scenes/scenes.test.ts` en `hooks/routes.test.ts`; browser: `web_smoke.py --scenes afwezig|mock`. |
 
+## JLW-0011 — Haak H-SKIPTEXT: knoptekst per segmenttype op de skip-knop
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-07 (S-G4-23, golf 4; besluit BG-31 optie a1) |
+| B03-taak | B03-076 (webdeel: knoppen), JLT-55 (deel web) |
+| Doel | De skip-knop toont per segmenttype een eigen tekst: Nederlands "Sla intro over", "Sla samenvatting over", "Sla aftiteling over", "Sla vooruitblik over", "Sla reclame over"; Engels "Skip intro", "Skip recap", "Skip credits". Andere talen en andere typen houden de upstream-tekst `MediaSegmentSkipPrompt`. |
+| Bestanden | `src/components/playback/skipsegment.ts` |
+| Wijziging | Eén import (`import { jlSkipText } from 'jelly-leon/segments/skipHooks';`) en één aanroep in `setButtonText`: `jlSkipText(this.currentSegment.Type, this.skipElement) ?? globalize.translate(...)`; de upstream-tekst blijft de terugval. In een SyncPlay-groep zet dezelfde aanroep ook de tooltip "In een groep vraagt Jelly Leon eerst" op de knop. Teksten: `src/jelly-leon/segments/strings.ts`. |
+| Foutgrens | `jlSkipText` is synchroon en vangt elke fout zelf (`try/catch`) en geeft dan `null`: de upstream-tekst blijft. Zolang module Segments op deze server niet antwoordt (stock-server, module uit, 404/501 op route 17) geeft hij ook `null`: tekst en gedrag zijn dan gelijk aan upstream. De teksten zijn vaste tekst (veilig voor `innerHTML`). |
+| Waarom geen plugin/configuratie | Stap 1-4: de knoptekst staat in `setButtonText` van upstream en `config.json`, de serverplugin en een webplugin hebben daar geen uitbreidingspunt; de taalbestanden (`src/strings`) bewust niet gewijzigd (`MediaSegmentSkipPrompt` blijft voor alle andere talen). |
+| Upstream-PR-kans | Klein: upstream kent geen eigen knopteksten per segmenttype. |
+| Test | `src/jelly-leon/segments/skipHooks.test.ts` (tekst per type en taal, de echte `SkipSegment`-knop, module uit = upstream, foutgrens, tooltip). Browser: `tools/jelly-leon-web/e2e/skip_proef.py` (Modern en Legacy). Ankercontrole UG-WEB-29 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream `setButtonText` (de knoptekst of de pijlspan), dan faalt UG-WEB-29 of geeft de herbasis een conflict; de aanroep moet dan mee. |
+
+## JLW-0012 — Haak H-SEGACTION: standaardactie en voorkeur per gebruiker voor segmenten
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-07 (S-G4-23, golf 4; besluit BG-31) |
+| B03-taak | B03-076 (webdeel), B03-007 (punt clients: web), JLT-55 (deel web) |
+| Doel | De standaardactie voor Intro, Recap en Outro is "Vragen om over te slaan" (nooit automatisch overslaan). De voorkeur per gebruiker uit route 17 (`GET /media/v1/segments/preferences/me`) telt alleen als standaard, dus alleen als er op dit apparaat geen uitdrukkelijke upstream-instelling `segmentTypeAction__<type>` bestaat. |
+| Bestanden | `src/apps/legacy/features/playback/utils/mediaSegmentSettings.ts` |
+| Wijziging | Eén import (`import { jlDefaultAction } from 'jelly-leon/segments/skipHooks';`) en één aanroep in `getMediaSegmentAction`: `return action ? action as MediaSegmentAction : jlDefaultAction(type, defaultAction);`. Het bestand wordt door Modern en Legacy gebruikt (ook door `playbackSettings.js`). |
+| Foutgrens | `jlDefaultAction` is synchroon, gooit nooit en geeft bij elke fout de upstream-standaard. Het leest alleen: het schrijft nooit een `segmentTypeAction`-sleutel en gebruikt geen persistente browseropslag (de voorkeur staat 5 minuten in het geheugen, per gebruiker). Een eigen keuze in de upstream-instellingen wint altijd (de aanroep komt er niet bij). Zolang route 17 niet antwoordt (stock-server, module uit, 404/501) blijft de upstream-standaard (Recap doet niets). De eerste afspeelstart na het openen van de pagina gebruikt de standaard als het antwoord nog niet binnen is; de volgende start gebruikt de voorkeur. |
+| Waarom geen plugin/configuratie | Stap 1-4: de upstream-instellingen kennen alleen `userSettings` en de vaste `DEFAULT_ACTIONS`; een standaard per server of per gebruiker is er niet, en schrijven in `segmentTypeAction` is verboden (het zou de eigen keuze van de gebruiker overschrijven). |
+| Upstream-PR-kans | Klein: upstream heeft geen serverstandaard voor segmentacties. |
+| Test | `src/jelly-leon/segments/skipHooks.test.ts` (standaardactie per type, voorkeur ask/skip/none, eigen keuze wint, geen schrijfacties in `localStorage`, module uit = upstream, andere gebruiker erft niets, foutgrens). Browser: `tools/jelly-leon-web/e2e/skip_proef.py`. Ankercontrole UG-WEB-30 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream `getMediaSegmentAction` (de aanroep `userSettings.get(getId(type), false)` of de terugkeerwaarde), dan faalt UG-WEB-30 of geeft de herbasis een conflict; de aanroep moet dan mee. Slaat de gebruiker de pagina "Afspelen" op, dan schrijft upstream de getoonde waarden (ook de standaard) als eigen keuze: dat is het upstream-gedrag van die pagina en geen schrijfactie van de fork. |
+
+## JLW-0013 — Haak H-SYNCPLAY-SKIP: in een SyncPlay-groep eerst vragen in plaats van overslaan
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-07 (S-G4-23, golf 4; besluit BG-31) |
+| B03-taak | B03-076 (webdeel), JLT-55 (deel web) |
+| Doel | In een SyncPlay-groep gedraagt "Overslaan" zich als "Vragen om over te slaan" (ook voor kinderen): het apparaat springt niet vanzelf, maar toont de skip-knop. Een klik geeft één groeps-seek naar `EndTicks` (de upstream-SyncPlay-kern vertaalt de seek van de speler naar één groepsverzoek). |
+| Bestanden | `src/apps/legacy/features/playback/utils/mediaSegmentManager.ts` |
+| Wijziging | Eén import (`import { jlAskInsteadOfSkip } from 'jelly-leon/segments/skipHooks';`) en één aanroep in `skipSegment`, in de tak met `EndTicks`: `if (jlAskInsteadOfSkip()) { this.promptToSkip(mediaSegment); return; }`. De tooltip op de knop zet H-SKIPTEXT (JLW-0011). |
+| Foutgrens | `jlAskInsteadOfSkip` is synchroon, gooit nooit en geeft bij elke fout `false`: de upstream-sprong gebeurt dan. Ook `false` buiten een groep en zolang module Segments niet antwoordt (stock-server, module uit). |
+| Waarom geen plugin/configuratie | Stap 1-4: `skipSegment` is de enige plek waar upstream de automatische sprong uitvoert; een webplugin kan de actie per segment niet onderscheppen zonder deze aanroep. |
+| Upstream-PR-kans | Klein: upstream heeft geen groepsregel voor automatisch overslaan. |
+| Test | `src/jelly-leon/segments/skipHooks.test.ts` (buiten een groep: sprong; in een groep: geen sprong, wel de knop; module uit; foutgrens; teruggezocht segment blijft genegeerd). Browser: `tools/jelly-leon-web/e2e/skip_proef.py` (twee websessies in één groep: één groeps-seek). Ankercontrole UG-WEB-31 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream `skipSegment` (de tak met `EndTicks` of de aanroep `playbackManager.seek`), dan faalt UG-WEB-31 of geeft de herbasis een conflict; de aanroep moet dan mee. |
+
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 
 Herbeoordeeld op v12.4 (2026-11-09). De haakpunten staan met een sync-blokkerende ankercontrole in
@@ -194,7 +245,7 @@ De haakmodule bestaat nu (stap S-G1-60, B03-017 webdeel): `src/jelly-leon/hooks/
 handler opzoeken in een eigen tabel, laden met een dynamische `import()`, aanroepen binnen `try/catch`; een onbekende
 naam, een mislukte import of een fout in de handler laat de aanroeper altijd staan) en
 `src/jelly-leon/hooks/JlHookSlot.tsx` (render-slot met een eigen error boundary). De eerste geplaatste haak is H-HOME
-(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25), H-DEVICEPROFILE (JLW-0008, S-G4-21), H-PLAYBACKINFO (JLW-0009, S-G4-22) en H-ROUTE (JLW-0010, S-G4-41); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
+(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25), H-DEVICEPROFILE (JLW-0008, S-G4-21), H-PLAYBACKINFO (JLW-0009, S-G4-22) H-ROUTE (JLW-0010, S-G4-41), H-SKIPTEXT (JLW-0011), H-SEGACTION (JLW-0012) en H-SYNCPLAY-SKIP (JLW-0013, S-G4-23); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
 regel `JLW-NNNN` in dit register.
 
 | Werknaam (bouwplan §10.11) | P0-planning | Upstream-bestand op v12.4 (haak) | Voor | Herbeoordeling 12.x |
@@ -205,9 +256,9 @@ regel `JLW-NNNN` in dit register.
 | H-HOME | — | `src/components/homesections/homesections.js` (`export function loadSections`) | F2 startschermrij | Gedeeld door beide layouts. Geplaatst als JLW-0004. |
 | H-SYNCPLAY-MENU | — | `src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx` | F1 W1 | Alleen Modern tenzij BG-14. Geplaatst als JLW-0006. |
 | H-DEVICEPROFILE | — | `src/components/apphost.js` (`function getDeviceProfile`) | F5 probe/advies | Dekt browserpad en NativeShell. Geplaatst als JLW-0008 (S-G4-21). |
-| H-SKIPTEXT | — | `src/components/playback/skipsegment.ts` (`setButtonText`) | F6 knopteksten | — |
-| H-SEGACTION | — | `src/apps/legacy/features/playback/utils/mediaSegmentSettings.ts` (`DEFAULT_ACTIONS`, `getMediaSegmentAction`) | F6 Recap-standaard | Schrijft niets. |
-| H-SYNCPLAY-SKIP | — | `src/apps/legacy/features/playback/utils/mediaSegmentManager.ts` (`skipSegment`) | F6/F1 groepsskip | — |
+| H-SKIPTEXT | — | `src/components/playback/skipsegment.ts` (`setButtonText`) | F6 knopteksten | Geplaatst als JLW-0011 (S-G4-23). |
+| H-SEGACTION | — | `src/apps/legacy/features/playback/utils/mediaSegmentSettings.ts` (`DEFAULT_ACTIONS`, `getMediaSegmentAction`) | F6 Recap-standaard | Schrijft niets. Geplaatst als JLW-0012 (S-G4-23). |
+| H-SYNCPLAY-SKIP | — | `src/apps/legacy/features/playback/utils/mediaSegmentManager.ts` (`skipSegment`) | F6/F1 groepsskip | Geplaatst als JLW-0013 (S-G4-23). |
 
 Deze werknamen krijgen pas een JLW-nummer als de haak echt bestaat; tot dan blijft het register hierboven de enige
 bron van waarheid en faalt CI op elke andere afwijking.

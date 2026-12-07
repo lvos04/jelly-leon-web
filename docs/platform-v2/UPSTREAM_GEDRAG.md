@@ -12,7 +12,7 @@ de sync niet overgenomen (EX48, JLT-67). Een `UG-WEB-<n>`-verwijzing in de docum
 controle ook falen. Het gedrag zelf in een browser (layouts, identiteit, legacy-authenticatie) bewaakt de
 web-client-smoketest (`tools/jelly-leon-web/e2e/web_smoke.py`).
 
-Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7), H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8), H-ROUTE (JLW-0010, UG-WEB-4/5 en 24 t/m 26) en H-PLAYBACKINFO (JLW-0009, UG-WEB-6; de webplugin `jellyLeon/playback` steunt op UG-WEB-21 t/m 23); de regels leggen de
+Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7), H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8), H-ROUTE (JLW-0010, UG-WEB-4/5 en 24 t/m 26), H-SKIPTEXT (JLW-0011, UG-WEB-29), H-SEGACTION (JLW-0012, UG-WEB-30) en H-SYNCPLAY-SKIP (JLW-0013, UG-WEB-31) en H-PLAYBACKINFO (JLW-0009, UG-WEB-6; de webplugin `jellyLeon/playback` steunt op UG-WEB-21 t/m 23); de regels leggen de
 haakpunten van [`PATCHES.md`](PATCHES.md) ("Geplande haken op de 12.x-basis") en het gedrag van de smoketest vast.
 Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin logt de browser bij het kwaliteitslabel (JLW-0007) één netwerkregel voor de 404 van Q2, net als bij H-HOME; dat is geen fout van de paginacode.
 
@@ -46,6 +46,9 @@ Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin
 | UG-WEB-26 | Pagina "Afspelen" (`mypreferencesplayback`) met de instellingen in `.settingsContainer` | `src/apps/legacy/controllers/user/playback/index.html` | `<div class="settingsContainer` | F5 (W4, plek van het menupunt), JLW-0010 | anker |
 | UG-WEB-27 | De React-`Page` meldt een getoonde pagina met `viewshow` op haar eigen element (bubbelt) | `src/components/Page.tsx` | `element\.current\?\.dispatchEvent\(new CustomEvent\('viewshow', event\)\);` | B03-008 (menupunt scènezoeker), JLW-0010 | anker |
 | UG-WEB-28 | De upstream-zoekpagina (Legacy en Modern) is een `Page` met `id='searchPage'` | `src/apps/legacy/routes/search.tsx` | `id='searchPage'` | B03-008 (plek van het menupunt), JLW-0010 | anker |
+| UG-WEB-29 | H-SKIPTEXT: de knoptekst van de skip-knop wordt in `setButtonText` gezet met `MediaSegmentSkipPrompt` | `src/components/playback/skipsegment.ts` | `setButtonText\(\) \{[\s\S]*?MediaSegmentSkipPrompt` | B03-076, F6 (knopteksten), JLW-0011 | anker |
+| UG-WEB-30 | H-SEGACTION: de standaardactie komt uit `getMediaSegmentAction` na `userSettings.get(getId(type), false)` | `src/apps/legacy/features/playback/utils/mediaSegmentSettings.ts` | `export function getMediaSegmentAction\(userSettings: UserSettings, type: MediaSegmentType\): MediaSegmentAction \{[\s\S]*?userSettings\.get\(getId\(type\), false\)` | B03-076, B03-007, JLW-0012 | anker |
+| UG-WEB-31 | H-SYNCPLAY-SKIP: `skipSegment` springt naar `EndTicks` met `playbackManager.seek` | `src/apps/legacy/features/playback/utils/mediaSegmentManager.ts` | `skipSegment\(mediaSegment: MediaSegmentDto\) \{[\s\S]*?else if \(mediaSegment\.EndTicks\) \{[\s\S]*?this\.playbackManager\.seek\(mediaSegment\.EndTicks, this\.player\)` | B03-076, F6/F1 (groepsskip), JLW-0013 | anker |
 
 Regels voor dit register:
 
