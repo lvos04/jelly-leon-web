@@ -5,7 +5,7 @@
  */
 import toast from 'components/toast/toast';
 
-import { getCandidates, loadItems, putOnboarding } from './api';
+import { getCandidates, idKey, loadItems, putOnboarding } from './api';
 import { button, type DialogContext, element, note, openDialog } from './dialog';
 import { REC_STRINGS } from './strings';
 
@@ -55,11 +55,11 @@ export function openOnboardingDialog(ctx: DialogContext): void {
         dialog.body.appendChild(chips);
 
         // Alleen titels die de server gaf én die Jellyfin de gebruiker laat zien (dubbel slot).
-        const shown = ids.filter(id => items.has(id));
+        const shown = ids.filter(id => items.has(idKey(id)));
         if (!shown.length) note(dialog.body, REC_STRINGS.onboardingNone);
         const grid = element('div', 'jlOnboardingGrid');
         for (const id of shown) {
-            const item = items.get(id);
+            const item = items.get(idKey(id));
             const tile = choice('jlTitleTile', '', liked, id, MAX_LIKED);
             tile.setAttribute('data-id', id);
             const tag = item?.ImageTags?.Primary;

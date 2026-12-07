@@ -11,6 +11,7 @@ import {
     getFeedbackList,
     getSettings,
     httpStatus,
+    idKey,
     loadItems,
     putSettings,
     type RecFeedbackEntry,
@@ -133,7 +134,7 @@ async function renderFeedback(parent: HTMLElement, ctx: DialogContext): Promise<
         for (const entry of entries) {
             const li = element('li', 'jlFeedbackRow');
             li.setAttribute('data-feedback-id', entry.feedback_id);
-            li.appendChild(element('span', 'jlFeedbackName', items.get(entry.item_id)?.Name ?? ''));
+            li.appendChild(element('span', 'jlFeedbackName', items.get(idKey(entry.item_id))?.Name ?? ''));
             const undo = button(REC_STRINGS.undo, 'button-link jlFeedbackUndo', () => {
                 undo.disabled = true;
                 deleteFeedback(apiClient, entry.feedback_id)

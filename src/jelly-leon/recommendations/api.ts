@@ -177,6 +177,11 @@ export async function resumeHistory(apiClient: ApiClient): Promise<unknown> {
     });
 }
 
+/** Sleutel voor een item-ID: Jellyfin geeft 32 hex zonder streepjes, de server-API een UUID met streepjes. */
+export function idKey(id: string): string {
+    return id.replace(/-/g, '').toLowerCase();
+}
+
 /** Haalt de kaarten bij `ids` op; Jellyfin past de toegang opnieuw toe (dubbel slot, §F2.5.3), wat ontbreekt valt weg. */
 export async function loadItems(apiClient: ApiClient, userId: string, ids: string[]): Promise<Map<string, BaseItemDto>> {
     const byId = new Map<string, BaseItemDto>();
@@ -187,7 +192,7 @@ export async function loadItems(apiClient: ApiClient, userId: string, ids: strin
         EnableTotalRecordCount: false
     });
     for (const item of result.Items ?? []) {
-        if (item.Id) byId.set(item.Id, item);
+        if (item.Id) byId.set(idKey(item.Id), item); // zoek op met idKey(id)
     }
     return byId;
 }

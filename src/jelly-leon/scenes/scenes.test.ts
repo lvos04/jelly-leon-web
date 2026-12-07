@@ -6,7 +6,7 @@ vi.mock('lib/jellyfin-apiclient', () => ({ ServerConnections: { currentApiClient
 import { error, fakeApiClient, response } from 'jelly-leon/device/testUtils';
 
 import { parsePage, searchScenes } from './api';
-import addMenuLink, { SCENES_MENU_CLASS } from './menuLink';
+import addMenuLink, { resetMenuProbe, SCENES_MENU_CLASS } from './menuLink';
 import { ScenesPage } from './page';
 import { formatTimecode, msToTicks } from './time';
 
@@ -36,6 +36,7 @@ function mount(reply: Parameters<typeof fakeApiClient>[0]) {
 }
 
 beforeEach(() => {
+    resetMenuProbe();
     document.body.innerHTML = '';
 });
 
@@ -192,6 +193,32 @@ describe('Jelly Leon: menupunt "Zoeken in ondertitels"', () => {
         expect(links).toHaveLength(1);
         expect(links[0].getAttribute('href')).toBe('#/jellyleon/scenes');
         expect(calls).toHaveLength(1);
+    });
+
+    it('probeert de beschikbaarheid één keer per gebruiker; een fout wordt wel opnieuw geprobeerd', async () => {
+        const { apiClient, calls } = fakeApiClient(() => response(200, body({ items: [] })));
+        await addMenuLink(searchView().view, apiClient);
+        await addMenuLink(searchView().view, apiClient);
+        expect(calls).toHaveLength(1);
+        (apiClient as unknown as { getCurrentUserId: () => string }).getCurrentUserId = () => 'user-2';
+        await addMenuLink(searchView().view, apiClient);
+        expect(calls).toHaveLength(2);
+
+        resetMenuProbe();
+        let status = 500;
+        const { apiClient: flaky, calls: flakyCalls } = fakeApiClient(() => (status === 500 ? error(500, 'internal') : response(200, body({ items: [] }))));
+        await addMenuLink(searchView().view, flaky);
+        status = 200;
+        const { view } = searchView();
+        await addMenuLink(view, flaky);
+        expect(flakyCalls).toHaveLength(2);
+        expect(view.querySelector(`.${SCENES_MENU_CLASS}`)).not.toBeNull();
+
+        resetMenuProbe();
+        const { apiClient: off, calls: offCalls } = fakeApiClient(() => error(404, 'not_found'));
+        await addMenuLink(searchView().view, off);
+        await addMenuLink(searchView().view, off);
+        expect(offCalls).toHaveLength(1);
     });
 
     it.each([

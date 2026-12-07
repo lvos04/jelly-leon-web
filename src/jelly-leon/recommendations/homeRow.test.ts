@@ -75,7 +75,8 @@ function fakeApi(opts: {
     feedback?: () => Promise<unknown>,
     remove?: () => Promise<unknown>,
     put?: () => Promise<unknown>,
-    visible?: string[]
+    visible?: string[],
+    plainIds?: boolean
 } = {}) {
     const requests: Request[] = [];
     const api = {
@@ -86,7 +87,7 @@ function fakeApi(opts: {
         getItems: vi.fn((_userId: string, query: { Ids: string }) => Promise.resolve({
             Items: query.Ids.split(',')
                 .filter(id => (opts.visible ?? [ ID_A, ID_B, ID_S ]).includes(id))
-                .map(id => ({ Id: id, Type: id === ID_S ? 'Series' : 'Movie', Name: id }))
+                .map(id => ({ Id: opts.plainIds ? id.replace(/-/g, '').toUpperCase() : id, Type: id === ID_S ? 'Series' : 'Movie', Name: id }))
         })),
         fetch: vi.fn((request: Request) => {
             requests.push(request);
@@ -157,6 +158,14 @@ afterEach(() => {
 });
 
 describe('Jelly Leon: startschermrij "Aanbevolen voor jou" (B03-036 W-1)', () => {
+    it('toont de rij en de knop "Aanbevelingen aanpassen" ook als Jellyfin ID\'s zonder streepjes teruggeeft', async () => {
+        const api = fakeApi({ plainIds: true });
+        const elem = homeScreen();
+        await loadRecommendations(ctx(api, elem));
+        expect(cardIds(elem)).toHaveLength(3);
+        expect(row(elem)?.querySelector('.jlRecommendationsAdjust')).not.toBeNull();
+        expect(row(elem)?.querySelector('.jlRecommendationsMessage')).toBeNull();
+    });
     describe('Toestanden', () => {
         it('should show the loading state (header, no cards) at once and the cards after loading', async () => {
             let resolveHome: ((value: unknown) => void) | undefined;

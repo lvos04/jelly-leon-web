@@ -142,6 +142,7 @@ export function playTrial(item: TrialItem, rule: AdviceRule, manager: ManagerLik
 
         const onStart = (_e: unknown, player: unknown) => {
             if (done || playTimer) return;
+            clearTimeout(startTimer);
             playTimer = setTimeout(() => {
                 let method = '';
                 let source: MediaSourceLike | undefined;

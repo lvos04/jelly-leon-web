@@ -27,6 +27,7 @@ import {
     getHome,
     getSettings,
     httpStatus,
+    idKey,
     loadItems,
     postFeedback,
     type RecHome,
@@ -195,7 +196,7 @@ function render(root: HTMLElement, home: RecHome, items: Map<string, BaseItemDto
         .map(row => ({
             row,
             cards: (Array.isArray(row.items) ? row.items : [])
-                .map(rec => items.get(rec.item_id))
+                .map(rec => items.get(idKey(rec.item_id)))
                 .filter((item): item is BaseItemDto => item !== undefined)
         }))
         .filter(({ cards }) => cards.length > 0);

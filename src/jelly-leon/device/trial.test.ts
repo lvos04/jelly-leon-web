@@ -95,6 +95,18 @@ describe('Jelly Leon: bevestigingsproef (W5, JLT-42)', () => {
         expect(count()).toBe(0);
     });
 
+    it('S-G4-41: een start na 25 s geeft geen "error" bij 30 s', async () => {
+        vi.useFakeTimers();
+        const { events, trigger } = fakeEvents();
+        const manager = fakeManager();
+        const done = playTrial(DV_ITEM, rule(), manager, events);
+        await vi.advanceTimersByTimeAsync(25_000);
+        trigger('playbackstart', {});
+        await vi.advanceTimersByTimeAsync(TRIAL_START_TIMEOUT_MS - 25_000 + 1);
+        await vi.advanceTimersByTimeAsync(TRIAL_PLAY_MS);
+        expect((await done).kind).toBe('played');
+    });
+
     it('(d) een fout bij het afspelen, een geweigerde start of geen start binnen de tijd geeft "error"', async () => {
         vi.useFakeTimers();
         const a = fakeEvents();
