@@ -240,6 +240,26 @@
     "bijgewerkt": "2026-12-01"
   },
   {
+    "id": "B03-025",
+    "status": "Bezig",
+    "validatie": "Sim-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "S-G4-43 (webdeel): capaciteitsadvies bij de groepsstart in de bestaande webplugin src/plugins/jellyLeon/watchTogether (admission.ts, api.ts getAdmission, strings.ts; controller.ts omwikkelt play van de SyncPlay-controller van dit apparaat: geen nieuwe upstream-haak, geen core-patch). Route E19 (GET /media/v1/watch/groups/{id}/admission, met ?item_id= zodra een item bekend is). Dialoog in eigen DOM met textContent: samenvatting met Toch starten en Annuleren; onbekend: 'Capaciteit onbekend (planner niet bereikbaar)'; blocked:true zet Toch starten uit met de reden; ok, fout, 404, 501 of time-out: geen dialoog en de groep start zoals upstream. 12 vitest-proeven in src/jelly-leon/watchTogether/admission.test.ts (alle toestanden en negatief a t/m d). E2E tools/jelly-leon-web/e2e/toelating_proef.py (--toelating mock|afwezig, Modern en Legacy, echte SyncPlay-groep op de officiele serverimage): fork mock 56/56, fork afwezig 42/42, stock afwezig 42/42.",
+    "blokkade": "",
+    "opmerking": "webdeel; capaciteit met echte GPU's NIET GEVALIDEERD (hardware); E19 is in de browser-E2E nagebootst (de lokale oudere image jelly-leon:s-g4-29 heeft de route nog niet); laden in de image vraagt de regel jellyLeon/watchTogether/plugin in web-config.jellyleon.json van jelly-leon.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-08"
+  },
+  {
+    "id": "JLT-04",
+    "status": "Bezig",
+    "validatie": "Sim-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "S-G4-43 (deel web): dialoog bij groepsstart per toestand, unit (admission.test.ts) en browser-E2E (toelating_proef.py) zoals bij B03-025.",
+    "blokkade": "",
+    "opmerking": "deel web",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-08"
+  },
+  {
     "id": "B03-057",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",

@@ -1697,6 +1697,22 @@ def skip_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, i
                        f"{type(exc).__name__}: {str(exc).splitlines()[0][:300]}")
 
 
+def toelating_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
+    """--toelating: testfilm in een eigen bibliotheek, daarna de proef van het capaciteitsadvies per layout."""
+    import terugval_proef  # noqa: PLC0415
+    import toelating_proef  # noqa: PLC0415 - alleen nodig bij --toelating
+
+    film_id = terugval_proef.films_library(api, report, ids["token"], ids["admin_id"], args.scan_timeout)
+    if not film_id:
+        return
+    for layout in args.layouts:
+        try:
+            toelating_proef.toelating_phase(base, args, report, creds, ids, film_id, layout)
+        except Exception as exc:  # noqa: BLE001 - elke browserfout is een mislukte stap
+            report.add(f"[{layout.capitalize()}] toelatingproef zonder onverwachte fout", False,
+                       f"{type(exc).__name__}: {' | '.join(str(exc).splitlines()[:12])[:900]}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Web-client-smoketest (headless Chromium, officiële serverimage).")
     parser.add_argument("--modus", dest="mode", choices=("fork", "stock"), default="fork")
@@ -1741,6 +1757,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--segmenten", dest="segments", choices=("afwezig", "mock"), default=None,
                         help="afwezig: plugin niet geladen, geen hint, geen knop en geen verzoek; mock: routes van module "
                              "Segments in de browser beantwoord (alleen lokaal, B03-075/B03-076, S-G4-46)")
+    parser.add_argument("--toelating", dest="toelating", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: plugin niet geladen, geen verzoek naar E19 en geen dialoog; mock: E19 in de browser "
+                             "beantwoord, groep echt (alleen lokaal, B03-025 webdeel, S-G4-43)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1781,6 +1800,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.segments == "mock" and args.mode != "fork":
         print("FOUT: --segmenten mock kan alleen met --modus fork (de stock-webclient heeft de plugin niet)", file=sys.stderr)
         return 3
+    if args.toelating == "mock" and args.mode != "fork":
+        print("FOUT: --toelating mock kan alleen met --modus fork (de stock-webclient heeft de plugin niet)", file=sys.stderr)
+        return 3
+    if args.toelating and args.url:
+        print("FOUT: --toelating vraagt een eigen server (geen --url)", file=sys.stderr)
+        return 3
     if args.segments and args.url:
         print("FOUT: --segmenten vraagt een eigen server (geen --url)", file=sys.stderr)
         return 3
@@ -1817,7 +1842,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.url:
             try:
                 dirs = prepare_dirs(work)
-                if args.playback or args.skip or args.segments:
+                if args.playback or args.skip or args.segments or args.toelating:
                     import terugval_proef  # noqa: PLC0415 - alleen nodig bij --afspelen
 
                     film = terugval_proef.make_film(work / "films", args.image, dirs.user)
@@ -1840,6 +1865,8 @@ def main(argv: list[str] | None = None) -> int:
                     skip_part(api, args, report, creds, ids, base)
                 if args.segments:
                     segments_part(api, args, report, creds, ids, base)
+                if args.toelating:
+                    toelating_part(api, args, report, creds, ids, base)
             except ImportError:
                 print("FOUT: playwright ontbreekt (pip install -r tools/jelly-leon-web/requirements-dev.txt)", file=sys.stderr)
                 report.add("browserdeel uitgevoerd", False, "playwright ontbreekt: browserstappen niet uitgevoerd")

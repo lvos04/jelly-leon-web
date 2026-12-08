@@ -15,6 +15,7 @@ import type { ApiClient } from 'jellyfin-apiclient';
 
 import Events from 'utils/events';
 
+import { installAdmissionGuard } from './admission';
 import { getCapabilities, httpStatus, postTelemetry, uuid4, type ModuleState } from './api';
 import { applySeed, releaseSeed, revertSeed, seedLabel, storageKey } from './seed';
 import { WT_STRINGS } from './strings';
@@ -29,6 +30,7 @@ export const LAG_TOAST_INTERVAL_MS = 30_000;
 export interface SyncPlayManagerLike {
     isSyncPlayEnabled: () => boolean;
     getGroupInfo: () => { GroupId?: string | null } | null | undefined;
+    getController?: () => object | null | undefined;
     getPlayerWrapper: () => { player?: { id?: unknown } | null } | null | undefined;
 }
 
@@ -88,6 +90,10 @@ export class WatchTogetherController {
         }));
         Events.on(manager, 'playerchange', () => this.guard('playerchange', () => this.bindWrapper()));
         this.bindWrapper();
+        this.guard('admission', () => installAdmissionGuard(manager.getController?.(), {
+            getApiClient: this.deps.getApiClient,
+            getGroupId: () => manager.getGroupInfo()?.GroupId
+        }));
     }
 
     /** Leest de capabilities en past zaad en telemetrie aan. Wordt nooit afgewezen. */

@@ -27,6 +27,13 @@ export const WT_STRINGS = {
         extern: 'Buiten',
         onbekend: 'Onbekend'
     } as Record<string, string>,
+    admissionTitle: 'Capaciteit voor deze groep',
+    admissionSummary: (direct: number, total: number, transcode: number, free: number) =>
+        `${direct} van ${total} deelnemers spelen direct af; ${transcode} moet omzetten; capaciteit nu ${free}`,
+    admissionUnknown: 'Capaciteit onbekend (planner niet bereikbaar)',
+    admissionBlockedReason: 'De beheerder laat een groepsstart bij volle capaciteit niet toe.',
+    startAnyway: 'Toch starten',
+    cancel: 'Annuleren',
     playDirect: 'Direct',
     playTranscode: 'Transcode'
 } as const;

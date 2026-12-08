@@ -96,4 +96,23 @@ export function getDiagnostics(apiClient: ApiClient, groupId: string): Promise<D
         dataType: 'json'
     }) as Promise<Diagnostics>, WT_TIMEOUT_MS);
 }
+
+/** E19: het capaciteitsadvies voor de start van een groep (B03-025); alleen een advies, de server weigert niets. */
+export interface Admission {
+    participants?: number;
+    prediction?: { direct_play?: number, transcode?: number, unknown?: number };
+    capacity?: { free_live_slots?: number | null, status?: string };
+    advice_nl?: string;
+    mode?: string;
+    blocked?: boolean;
+}
+
+export function getAdmission(apiClient: ApiClient, groupId: string, itemId?: string): Promise<Admission> {
+    const query = itemId ? `?item_id=${encodeURIComponent(itemId)}` : '';
+    return withTimeout(apiClient.fetch({
+        type: 'GET',
+        url: apiClient.getUrl(`${BASE}/groups/${encodeURIComponent(groupId)}/admission${query}`),
+        dataType: 'json'
+    }) as Promise<Admission>, WT_TIMEOUT_MS);
+}
 /* eslint-enable @typescript-eslint/naming-convention */
