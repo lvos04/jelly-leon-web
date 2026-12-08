@@ -61,7 +61,9 @@ export const JL_HOOK_HANDLERS: JlHookTable = [
     // JLW-0014 (H-LIVETV-EDITOR): src/components/recordingcreator/recordingeditor.js, renderTimer
     [ 'livetv.recording', () => import('../livetv/overlapWarning') ],
     // JLW-0015 (H-LIVETV-RECORDINGS): src/apps/legacy/controllers/livetv/livetvrecordings.js, renderTab
-    [ 'livetv.recordings', () => import('../livetv/recordingStatus') ]
+    [ 'livetv.recordings', () => import('../livetv/recordingStatus') ],
+    // JLW-0016 (H-LIVETV-CREATE): src/components/recordingcreator/recordinghelper.js, createRecording
+    [ 'livetv.create', () => import('../livetv/beforeCreate') ]
 ];
 
 const LOG_PREFIX = '[Jelly Leon] haak';

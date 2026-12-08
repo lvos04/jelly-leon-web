@@ -12,7 +12,7 @@ de sync niet overgenomen (EX48, JLT-67). Een `UG-WEB-<n>`-verwijzing in de docum
 controle ook falen. Het gedrag zelf in een browser (layouts, identiteit, legacy-authenticatie) bewaakt de
 web-client-smoketest (`tools/jelly-leon-web/e2e/web_smoke.py`).
 
-Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7), H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8), H-ROUTE (JLW-0010, UG-WEB-4/5 en 24 t/m 26), H-SKIPTEXT (JLW-0011, UG-WEB-29), H-SEGACTION (JLW-0012, UG-WEB-30) H-SYNCPLAY-SKIP (JLW-0013, UG-WEB-31), H-LIVETV-EDITOR (JLW-0014, UG-WEB-32), H-LIVETV-RECORDINGS (JLW-0015, UG-WEB-33) en H-PLAYBACKINFO (JLW-0009, UG-WEB-6; de webplugin `jellyLeon/playback` steunt op UG-WEB-21 t/m 23); de regels leggen de
+Basis: `jellyfin/jellyfin-web` v12.4 (`0a580ce8df89`). Gebouwde haken: H-ITEMDETAILS (JLW-0007, UG-WEB-1 t/m 3 en UG-WEB-20), H-HOME (JLW-0004, UG-WEB-7), H-SYNCPLAY-MENU (JLW-0006, UG-WEB-8), H-ROUTE (JLW-0010, UG-WEB-4/5 en 24 t/m 26), H-SKIPTEXT (JLW-0011, UG-WEB-29), H-SEGACTION (JLW-0012, UG-WEB-30), H-SYNCPLAY-SKIP (JLW-0013, UG-WEB-31), H-LIVETV-EDITOR (JLW-0014, UG-WEB-32), H-LIVETV-RECORDINGS (JLW-0015, UG-WEB-33), H-LIVETV-CREATE (JLW-0016, UG-WEB-34) en H-PLAYBACKINFO (JLW-0009, UG-WEB-6; de webplugin `jellyLeon/playback` steunt op UG-WEB-21 t/m 23); de regels leggen de
 haakpunten van [`PATCHES.md`](PATCHES.md) ("Geplande haken op de 12.x-basis") en het gedrag van de smoketest vast.
 Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin logt de browser bij het kwaliteitslabel (JLW-0007) één netwerkregel voor de 404 van Q2, net als bij H-HOME; dat is geen fout van de paginacode.
 
@@ -51,6 +51,7 @@ Bekend gedrag (besluit regisseur, S-G3-25): tegen een stock-server zonder plugin
 | UG-WEB-31 | H-SYNCPLAY-SKIP: `skipSegment` springt naar `EndTicks` met `playbackManager.seek` | `src/apps/legacy/features/playback/utils/mediaSegmentManager.ts` | `skipSegment\(mediaSegment: MediaSegmentDto\) \{[\s\S]*?else if \(mediaSegment\.EndTicks\) \{[\s\S]*?this\.playbackManager\.seek\(mediaSegment\.EndTicks, this\.player\)` | B03-076, F6/F1 (groepsskip), JLW-0013 | anker |
 | UG-WEB-32 | H-LIVETV-EDITOR: `renderTimer` vult de opvulminuten en sluit af met `loading.hide()` | `src/components/recordingcreator/recordingeditor.js` | `function renderTimer\(context, item\) \{[\s\S]*?txtPrePaddingMinutes[\s\S]*?txtPostPaddingMinutes[\s\S]*?loading\.hide\(\)` | B03-012, EX38, JLW-0014 | anker |
 | UG-WEB-33 | H-LIVETV-RECORDINGS: de opnamen-tab wordt getekend in `renderTab` | `src/apps/legacy/controllers/livetv/livetvrecordings.js` | `self\.renderTab = function \(\) \{[\s\S]*?renderLatestRecordings\(tabContent` | B03-012, JLW-0015 | anker |
+| UG-WEB-34 | H-LIVETV-CREATE: `createRecording` haalt de timerstandaard op en maakt daarna een enkele timer of reeks aan | `src/components/recordingcreator/recordinghelper.js` | `function createRecording\(apiClient, programId, isSeries\) \{[\s\S]*?getNewLiveTvTimerDefaults[\s\S]*?createLiveTvSeriesTimer\(item\)[\s\S]*?createLiveTvTimer\(item\)` | B03-012, EX38, JLW-0016 | anker |
 
 Regels voor dit register:
 

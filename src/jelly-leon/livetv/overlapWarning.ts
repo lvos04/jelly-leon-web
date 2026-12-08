@@ -12,15 +12,19 @@ import { LIVETV_STATUS_WORDS, LIVETV_STRINGS } from './strings';
 
 export const OVERLAP_CLASS = 'jlLiveTvOverlap';
 const DEBOUNCE_MS = 400;
-const MAX_TUNERS = 8;
+const MAX_TUNERS = 32; // gelijk aan de server (LiveTvController)
+const MAX_ID = 64;
 
 const latestCall = new WeakMap<HTMLElement, object>();
 
-interface Timer {
+export interface Timer {
+    Id?: unknown;
     Name?: unknown;
     ChannelId?: unknown;
     StartDate?: unknown;
     EndDate?: unknown;
+    PrePaddingSeconds?: unknown;
+    PostPaddingSeconds?: unknown;
 }
 
 export interface RecordingEditorContext {
@@ -39,11 +43,15 @@ function shift(date: unknown, seconds: number): string | null {
     return Number.isFinite(ms) ? new Date(ms + seconds * 1000).toISOString() : null;
 }
 
-function describe(o: Overlap, conflicts: Opname[]): string[] {
-    const lines = o.constraints.map(c => `${c.code === 'gpu_lane_capacity' ? LIVETV_STRINGS.gpuCapacity : LIVETV_STRINGS.tunerCapacity} ${String(c.max)})`);
+export function describe(o: Overlap, conflicts: Opname[]): string[] {
+    // Zelfde regel (code + max) voor meerdere tuners telt één keer.
+    const caps = new Set(o.constraints.map(c => `${c.code === 'gpu_lane_capacity' ? LIVETV_STRINGS.gpuCapacity : LIVETV_STRINGS.tunerCapacity} ${String(c.max)})`));
+    const lines = Array.from(caps);
     if (conflicts.length) lines.push(LIVETV_STRINGS.conflictsHeading);
     for (const c of conflicts) {
-        lines.push(`${String(c.title)} – ${new Date(c.start).toLocaleString()} (${LIVETV_STATUS_WORDS[c.status] ?? String(c.status)})`);
+        const status = LIVETV_STATUS_WORDS[c.status] ?? String(c.status);
+        const bron = c.source === 'upstream_timer' ? `${LIVETV_STRINGS.upstreamTimer}, ` : '';
+        lines.push(`${String(c.title)} – ${new Date(c.start).toLocaleString()} (${bron}${status})`);
     }
     return lines;
 }
@@ -66,24 +74,49 @@ function render(context: HTMLElement, lines: string[]): void {
     form.insertBefore(box, form.firstChild);
 }
 
-async function check(context: HTMLElement, item: Timer, apiClient: ApiClient): Promise<void> {
-    const call = {};
-    latestCall.set(context, call);
-    const start = shift(item.StartDate, -paddingSeconds(context, 'txtPrePaddingMinutes'));
-    const end = shift(item.EndDate, paddingSeconds(context, 'txtPostPaddingMinutes'));
+export interface OverlapQuery {
+    item: Timer;
+    apiClient: ApiClient;
+    /** Opvulseconden vooraf/achteraf; ontbreekt het, dan die van `item`. */
+    pre?: number;
+    post?: number;
+}
+
+/** Vraagt de server per tuner; `null` zonder overlap of bij elke fout/ontbrekende gegevens (dan blijft het scherm stock). */
+export async function findOverlap({ item, apiClient, pre, post }: OverlapQuery): Promise<{ overlap: Overlap, lines: string[] } | null> {
+    const secs = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+    const start = shift(item.StartDate, -(pre ?? secs(item.PrePaddingSeconds)));
+    const end = shift(item.EndDate, post ?? secs(item.PostPaddingSeconds));
     const channel = typeof item.ChannelId === 'string' ? item.ChannelId : '';
-    if (!start || !end || !channel) return render(context, []);
+    if (!start || !end || !channel) return null;
     const tuners = (await getTunerIds(apiClient))?.slice(0, MAX_TUNERS);
-    if (!tuners?.length || latestCall.get(context) !== call) return render(context, []);
+    if (!tuners?.length) return null;
     const title = typeof item.Name === 'string' && item.Name ? item.Name.slice(0, 200) : '-';
-    const results = await Promise.all(tuners.map(t => checkOverlap(apiClient, { title, channel_id: channel, tuner_id: t, start, end })));
-    if (latestCall.get(context) !== call || !context.isConnected) return;
+    // Bij bewerken sluit de server de eigen timer uit, zodat die niet met zichzelf botst.
+    const id = typeof item.Id === 'string' && item.Id && item.Id.length <= MAX_ID ? item.Id : undefined;
+    const results = await Promise.all(tuners.map(t => checkOverlap(apiClient, {
+        title, channel_id: channel, tuner_id: t, start, end, ...(id ? { exclude_timer_id: id } : {})
+    })));
     // Alleen waarschuwen als elke tuner overlap meldt en alle antwoorden geldig zijn: dan is er geen vrije tuner.
-    if (results.some(r => !r || !r.overlap)) return render(context, []);
+    if (results.some(r => !r || !r.overlap)) return null;
     const all = results as Overlap[];
     const seen = new Set<string>();
     const conflicts = all.flatMap(r => r.conflicts).filter(c => c && !seen.has(c.id) && seen.add(c.id));
-    render(context, describe({ overlap: true, conflicts, constraints: all.flatMap(r => r.constraints) }, conflicts));
+    const overlap = { overlap: true, conflicts, constraints: all.flatMap(r => r.constraints) };
+    return { overlap, lines: describe(overlap, conflicts) };
+}
+
+async function check(context: HTMLElement, item: Timer, apiClient: ApiClient): Promise<void> {
+    const call = {};
+    latestCall.set(context, call);
+    const found = await findOverlap({
+        item,
+        apiClient,
+        pre: paddingSeconds(context, 'txtPrePaddingMinutes'),
+        post: paddingSeconds(context, 'txtPostPaddingMinutes')
+    });
+    if (latestCall.get(context) !== call || !context.isConnected) return;
+    render(context, found?.lines ?? []);
 }
 
 /** Zet (of herzet) de waarschuwing in de dialoog `ctx.context`; luistert op de opvulvelden. Wijst nooit af. */

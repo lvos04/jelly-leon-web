@@ -10,11 +10,12 @@ export interface Opname {
     id: string;
     title: string;
     channel_id: string;
-    tuner_id: string;
+    tuner_id: string | null; // null bij upstream-timers
     start: string;
     end: string;
     transcode: boolean;
     status: string;
+    source?: 'plugin' | 'upstream_timer';
 }
 
 export interface Overlap {
@@ -36,6 +37,7 @@ export interface OverlapVerzoek {
     tuner_id: string;
     start: string;
     end: string;
+    exclude_timer_id?: string;
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);

@@ -7,8 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { jlHook } from 'jelly-leon/hooks';
 import { error, fakeApiClient, response, type FakeCall } from 'jelly-leon/device/testUtils';
 
+import beforeCreate from './beforeCreate';
 import recordingOverlapWarning, { OVERLAP_CLASS } from './overlapWarning';
 import recordingStatus, { STATUS_CLASS } from './recordingStatus';
+
+const confirmMock = vi.hoisted(() => vi.fn());
+vi.mock('components/confirm/confirm', () => ({ default: confirmMock }));
+vi.mock('components/loading/loading', () => ({ default: { show: vi.fn(), hide: vi.fn() } }));
 
 const CONFLICT = { id: 'a1', title: 'Journaal', channel_id: 'c1', tuner_id: 't1', start: '2026-12-10T19:00:00Z', end: '2026-12-10T20:00:00Z', transcode: false, status: 'gepland' };
 const SETTINGS = { tuners: [ { id: 't1', max_concurrent: 1 } ] };
@@ -34,6 +39,7 @@ function server(overlap: boolean, extra: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+    confirmMock.mockReset();
     document.body.innerHTML = '';
     vi.spyOn(console, 'warn').mockImplementation(() => { /* stil */ });
 });
@@ -141,7 +147,119 @@ describe('Jelly Leon: opnamestatus op het opnamescherm (JLW-0015)', () => {
     });
 });
 
-describe('Jelly Leon: haken livetv.* (JLW-0014, JLW-0015)', () => {
+describe('Jelly Leon: overlap bij bewerken, upstream-timers en veel tuners (JLW-0014)', () => {
+    const postBodies = (calls: FakeCall[]) => calls.filter(c => c.url?.endsWith('/overlap-check')).map(c => JSON.parse(c.data ?? '{}') as Record<string, unknown>);
+
+    it('should send exclude_timer_id for an existing timer so it does not conflict with itself', async () => {
+        const { apiClient, calls } = fakeApiClient(server(false));
+        await recordingOverlapWarning({ context: dialog(), item: { ...TIMER, Id: 'timer-1' }, apiClient });
+        expect(postBodies(calls)[0]).toMatchObject({ exclude_timer_id: 'timer-1' });
+    });
+
+    it('should omit exclude_timer_id when the id is missing or longer than 64 characters', async () => {
+        const { apiClient, calls } = fakeApiClient(server(false));
+        await recordingOverlapWarning({ context: dialog(), item: TIMER, apiClient });
+        await recordingOverlapWarning({ context: dialog(), item: { ...TIMER, Id: 'x'.repeat(65) }, apiClient });
+        for (const body of postBodies(calls)) expect(body).not.toHaveProperty('exclude_timer_id');
+    });
+
+    it('should show an upstream timer conflict that has tuner_id null', async () => {
+        const upstream = { ...CONFLICT, id: 'u1', title: 'Nieuws', tuner_id: null, source: 'upstream_timer' };
+        const context = dialog();
+        const { apiClient } = fakeApiClient(c => (c.url?.endsWith('/overlap-check') ?
+            response(200, { overlap: true, conflicts: [ upstream ], constraints: [ { code: 'tuner_capacity', tuner_id: 't1', max: 2 } ] }) : server(true)(c)));
+        await recordingOverlapWarning({ context, item: TIMER, apiClient });
+        const text = context.querySelector(`.${OVERLAP_CLASS}`)?.textContent ?? '';
+        expect(text).toContain('Nieuws');
+        expect(text).toContain('Live TV-timer, Gepland');
+    });
+
+    it('should list a capacity line only once when several tuners are full', async () => {
+        const context = dialog();
+        const base = server(true);
+        const { apiClient } = fakeApiClient(c => (c.url?.endsWith('/settings') ? response(200, { tuners: [ { id: 't1' }, { id: 't2' } ] }) : base(c)));
+        await recordingOverlapWarning({ context, item: TIMER, apiClient });
+        const text = context.querySelector(`.${OVERLAP_CLASS}`)?.textContent ?? '';
+        expect(text.match(/Tuner vol/g)).toHaveLength(1);
+    });
+
+    it('should check all tuners beyond eight: 9th tuner free means no warning', async () => {
+        const ids = Array.from({ length: 9 }, (_v, i) => `t${i + 1}`);
+        const context = dialog();
+        const { apiClient, calls } = fakeApiClient(c => {
+            if (c.url?.endsWith('/settings')) return response(200, { tuners: ids.map(id => ({ id })) });
+            const body = JSON.parse(c.data ?? '{}') as { tuner_id: string };
+            const full = body.tuner_id !== 't9';
+            return response(200, { overlap: full, conflicts: full ? [ CONFLICT ] : [], constraints: full ? [ { code: 'tuner_capacity', tuner_id: body.tuner_id, max: 1 } ] : [] });
+        });
+        await recordingOverlapWarning({ context, item: TIMER, apiClient });
+        expect(postBodies(calls)).toHaveLength(9);
+        expect(context.querySelector(`.${OVERLAP_CLASS}`)).toBeNull();
+    });
+});
+
+describe('Jelly Leon: overlapwaarschuwing vóór het aanmaken (JLW-0016, EX38)', () => {
+    const DEFAULTS = { ...TIMER, PrePaddingSeconds: 300, PostPaddingSeconds: 600 };
+
+    it('should ask for confirmation with conflicts and constraints and continue on OK', async () => {
+        confirmMock.mockResolvedValue(undefined);
+        const { apiClient, calls } = fakeApiClient(server(true));
+        await expect(beforeCreate({ item: DEFAULTS, apiClient })).resolves.toBe(true);
+        expect(confirmMock).toHaveBeenCalledTimes(1);
+        const options = confirmMock.mock.calls[0][0] as { text: string, confirmText: string };
+        expect(options.text).toContain('Journaal');
+        expect(options.text).toContain('Tuner vol (maximaal gelijktijdig: 1)');
+        expect(options.confirmText).toBe('Toch opnemen');
+        const body = JSON.parse(calls.find(c => c.url?.endsWith('/overlap-check'))?.data ?? '{}') as Record<string, unknown>;
+        expect(body).toMatchObject({ start: '2026-12-10T19:25:00.000Z', end: '2026-12-10T21:10:00.000Z' });
+        expect(body).not.toHaveProperty('exclude_timer_id');
+    });
+
+    it('should return false (no timer) when the user cancels', async () => {
+        confirmMock.mockRejectedValue(new Error('Confirm dialog rejected'));
+        await expect(beforeCreate({ item: DEFAULTS, apiClient: fakeApiClient(server(true)).apiClient })).resolves.toBe(false);
+    });
+
+    it('should escape server text in the dialog', async () => {
+        confirmMock.mockResolvedValue(undefined);
+        const base = server(true);
+        const { apiClient } = fakeApiClient(c => (c.url?.endsWith('/overlap-check') ?
+            response(200, { overlap: true, conflicts: [ { ...CONFLICT, title: '<img src=x onerror=alert(1)>' } ], constraints: [] }) : base(c)));
+        await beforeCreate({ item: DEFAULTS, apiClient });
+        const text = (confirmMock.mock.calls[0][0] as { text: string }).text;
+        expect(text).not.toContain('<img');
+        expect(text).toContain('&lt;img');
+    });
+
+    it('should not ask anything without overlap', async () => {
+        await expect(beforeCreate({ item: DEFAULTS, apiClient: fakeApiClient(server(false)).apiClient })).resolves.toBe(true);
+        expect(confirmMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [ 'module uit (404)', () => response(404) ],
+        [ 'geen beheerder (403)', () => error(403, 'forbidden') ],
+        [ 'serverfout (500)', () => error(500, 'internal') ],
+        [ 'ongeldig antwoord', () => response(200, { nee: true }) ]
+    ])('should let upstream record as stock when the server says: %s', async (_naam, answer) => {
+        await expect(beforeCreate({ item: DEFAULTS, apiClient: fakeApiClient(() => answer()).apiClient })).resolves.toBe(true);
+        expect(confirmMock).not.toHaveBeenCalled();
+    });
+
+    it('should let upstream record when the dialog cannot be shown or the context is empty', async () => {
+        await expect(beforeCreate({})).resolves.toBe(true);
+        await expect(beforeCreate({ item: { ...DEFAULTS, ChannelId: undefined }, apiClient: fakeApiClient(server(true)).apiClient })).resolves.toBe(true);
+    });
+
+    it('should go through the real hook table and only block on false', async () => {
+        confirmMock.mockRejectedValue(new Error('x'));
+        const { apiClient } = fakeApiClient(server(true));
+        await expect(jlHook('livetv.create', { item: DEFAULTS, apiClient })).resolves.toBe(false);
+        await expect(jlHook('livetv.create', {})).resolves.toBe(true);
+    });
+});
+
+describe('Jelly Leon: haken livetv.* (JLW-0014, JLW-0015, JLW-0016)', () => {
     const read = (p: string) => readFileSync(resolve(__dirname, p), 'utf8');
     const lines = (s: string) => s.split('\n').filter(l => l.includes('jlHook'));
 
@@ -149,6 +267,10 @@ describe('Jelly Leon: haken livetv.* (JLW-0014, JLW-0015)', () => {
         expect(lines(read('../../components/recordingcreator/recordingeditor.js'))).toEqual([
             'import { jlHook } from \'jelly-leon/hooks\';',
             '    void jlHook(\'livetv.recording\', { context, item, apiClient: ServerConnections.getApiClient(currentServerId) });'
+        ]);
+        expect(lines(read('../../components/recordingcreator/recordinghelper.js'))).toEqual([
+            'import { jlHook } from \'jelly-leon/hooks\';',
+            '        if (!isSeries && await jlHook(\'livetv.create\', { item, apiClient }) === false) return loading.hide();'
         ]);
         expect(lines(read('../../apps/legacy/controllers/livetv/livetvrecordings.js'))).toEqual([
             'import { jlHook } from \'jelly-leon/hooks\';',

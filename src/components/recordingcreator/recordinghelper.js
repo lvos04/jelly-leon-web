@@ -4,6 +4,7 @@ import loading from '../loading/loading';
 import toast from '../toast/toast';
 import confirm from '../confirm/confirm';
 import dialog from '../dialog/dialog';
+import { jlHook } from 'jelly-leon/hooks';
 
 function changeRecordingToSeries(apiClient, timerId, programId, confirmTimerCancellation) {
     loading.show();
@@ -81,7 +82,8 @@ function cancelTimer(apiClient, timerId, hideLoading) {
 
 function createRecording(apiClient, programId, isSeries) {
     loading.show();
-    return apiClient.getNewLiveTvTimerDefaults({ programId: programId }).then(function (item) {
+    return apiClient.getNewLiveTvTimerDefaults({ programId: programId }).then(async function (item) {
+        if (!isSeries && await jlHook('livetv.create', { item, apiClient }) === false) return loading.hide();
         const promise = isSeries ?
             apiClient.createLiveTvSeriesTimer(item) :
             apiClient.createLiveTvTimer(item);
