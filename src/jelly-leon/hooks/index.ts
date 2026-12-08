@@ -57,7 +57,11 @@ export const JL_HOOK_HANDLERS: JlHookTable = [
     // JLW-0007 (H-ITEMDETAILS): src/apps/legacy/controllers/itemDetails/index.js, reloadFromItem
     [ 'itemdetails.reload', () => import('../quality/itemLabel') ],
     // JLW-0008 (H-DEVICEPROFILE): src/components/apphost.js, getDeviceProfile
-    [ 'deviceProfile', () => import('../deviceProfile/deviceProfileHook') ]
+    [ 'deviceProfile', () => import('../deviceProfile/deviceProfileHook') ],
+    // JLW-0014 (H-LIVETV-EDITOR): src/components/recordingcreator/recordingeditor.js, renderTimer
+    [ 'livetv.recording', () => import('../livetv/overlapWarning') ],
+    // JLW-0015 (H-LIVETV-RECORDINGS): src/apps/legacy/controllers/livetv/livetvrecordings.js, renderTab
+    [ 'livetv.recordings', () => import('../livetv/recordingStatus') ]
 ];
 
 const LOG_PREFIX = '[Jelly Leon] haak';

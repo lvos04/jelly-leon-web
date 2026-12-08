@@ -44,6 +44,8 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | JLW-0011 | Haak H-SKIPTEXT: knoptekst per segmenttype op de skip-knop | haak (één import en één aanroep) | actief |
 | JLW-0012 | Haak H-SEGACTION: standaardactie en voorkeur per gebruiker voor segmenten | haak (één import en één aanroep) | actief |
 | JLW-0013 | Haak H-SYNCPLAY-SKIP: in een SyncPlay-groep eerst vragen in plaats van overslaan | haak (één import en één aanroep) | actief |
+| JLW-0014 | Haak H-LIVETV-EDITOR: overlapwaarschuwing in de opname-editor | haak (één import en één aanroep) | actief |
+| JLW-0015 | Haak H-LIVETV-RECORDINGS: opnamestatus op het opnamescherm van Live TV | haak (één import en één aanroep) | actief |
 
 ## JLW-0001 — Repository-guard op upstream-workflow `workflow_run.yml`
 
@@ -234,6 +236,38 @@ echte patches; "opvolger van JLW-0001" in het bouwplan betekent dus H-ITEMDETAIL
 | Test | `src/jelly-leon/segments/skipHooks.test.ts` (buiten een groep: sprong; in een groep: geen sprong, wel de knop; module uit; foutgrens; teruggezocht segment blijft genegeerd). Browser: `tools/jelly-leon-web/e2e/skip_proef.py` (twee websessies in één groep: één groeps-seek). Ankercontrole UG-WEB-31 in `UPSTREAM_GEDRAG.md`. |
 | Bekend bij volgende sync | Verandert upstream `skipSegment` (de tak met `EndTicks` of de aanroep `playbackManager.seek`), dan faalt UG-WEB-31 of geeft de herbasis een conflict; de aanroep moet dan mee. |
 
+## JLW-0014 — Haak H-LIVETV-EDITOR: overlapwaarschuwing in de opname-editor
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-08 (S-G4-54, golf 4) |
+| B03-taak | B03-012 (webdeel), EX38 |
+| Doel | De opname-editor (opvulminuten van een geplande opname) toont een waarschuwing vóór het opslaan als de server (`POST /media/v1/livetv/overlap-check`, alleen beheerder) voor elke tuner overlap meldt: de beperkingen (tuner- of GPU-capaciteit) en de conflicterende opnames. Controleert opnieuw bij elke wijziging van de opvulminuten. Alleen informatie: opslaan blijft altijd mogelijk. |
+| Bestanden | `src/components/recordingcreator/recordingeditor.js` |
+| Wijziging | Eén import (`import { jlHook } from 'jelly-leon/hooks';`) en één aanroep `void jlHook('livetv.recording', { context, item, apiClient: ... });` in `renderTimer`. De code staat in `src/jelly-leon/livetv/`. |
+| Foutgrens | Fire-and-forget; de haakmodule vangt elke fout. Bij module uit of stock-server (404), niet-beheerder (403), netwerk-/serverfout, een ongeldig antwoord of geen overlap blijft de dialoog gelijk aan upstream (geen extra element). Alleen `createElement` + `textContent`, geen browseropslag. |
+| Waarom geen plugin/configuratie | Stap 1-4: de editor is een dialoog zonder uitbreidingspunt; een webplugin kent het tijdstip van het renderen niet. |
+| Upstream-PR-kans | Klein: upstream kent de overlapcontrole van de serverplugin niet. |
+| Test | `src/jelly-leon/livetv/livetv.test.ts` (waarschuwing met beperkingen en conflicten, geen waarschuwing zonder overlap, opvulminuten, negatief a: 404, 403, 500, ongeldig antwoord; negatief b: geforceerde fout). Browser: `tools/jelly-leon-web/e2e/livetv_proef.py`. Ankercontrole UG-WEB-32 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream `renderTimer` (de velden `txtPrePaddingMinutes` en `txtPostPaddingMinutes`, `loading.hide()`), dan faalt UG-WEB-32 of geeft de herbasis een conflict; de aanroep moet dan mee. |
+
+## JLW-0015 — Haak H-LIVETV-RECORDINGS: opnamestatus op het opnamescherm van Live TV
+
+| Veld | Waarde |
+|---|---|
+| Status | actief |
+| Sinds | 2026-12-08 (S-G4-54, golf 4) |
+| B03-taak | B03-012 (webdeel) |
+| Doel | De opnamen-tab van Live TV toont bovenaan "Opnamestatus (Jelly Leon)": tuners, GPU-plekken, aantallen per status en de lijst (gepland, bezig, voltooid, mislukt, gestopt, vervallen) uit `GET /media/v1/livetv/status` en `/recordings` (alleen beheerder). |
+| Bestanden | `src/apps/legacy/controllers/livetv/livetvrecordings.js` |
+| Wijziging | Eén import (`import { jlHook } from 'jelly-leon/hooks';`) en één aanroep `void jlHook('livetv.recordings', { tabContent, apiClient: ApiClient });` in `renderTab`. Modern en Legacy laden dezelfde controller. |
+| Foutgrens | Als JLW-0014. Bij 404, 403, fout of ongeldig antwoord op de statusroute komt er niets bij; faalt alleen de lijst, dan één foutregel. |
+| Waarom geen plugin/configuratie | Stap 1-4: de tab heeft geen uitbreidingspunt. |
+| Upstream-PR-kans | Klein. |
+| Test | `src/jelly-leon/livetv/livetv.test.ts` (laden, lijst met statussen, leeg, fout; negatief a en b). Browser: `tools/jelly-leon-web/e2e/livetv_proef.py`. Ankercontrole UG-WEB-33 in `UPSTREAM_GEDRAG.md`. |
+| Bekend bij volgende sync | Verandert upstream `renderTab` van de opnamen-tab of het element `#recordingsTab`, dan faalt UG-WEB-33 of geeft de herbasis een conflict; de aanroep moet dan mee. |
+
 ## Geplande haken op de 12.x-basis (nog NIET uitgevoerd — alleen planning)
 
 Herbeoordeeld op v12.4 (2026-11-09). De haakpunten staan met een sync-blokkerende ankercontrole in
@@ -245,7 +279,7 @@ De haakmodule bestaat nu (stap S-G1-60, B03-017 webdeel): `src/jelly-leon/hooks/
 handler opzoeken in een eigen tabel, laden met een dynamische `import()`, aanroepen binnen `try/catch`; een onbekende
 naam, een mislukte import of een fout in de handler laat de aanroeper altijd staan) en
 `src/jelly-leon/hooks/JlHookSlot.tsx` (render-slot met een eigen error boundary). De eerste geplaatste haak is H-HOME
-(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25), H-DEVICEPROFILE (JLW-0008, S-G4-21), H-PLAYBACKINFO (JLW-0009, S-G4-22) H-ROUTE (JLW-0010, S-G4-41), H-SKIPTEXT (JLW-0011), H-SEGACTION (JLW-0012) en H-SYNCPLAY-SKIP (JLW-0013, S-G4-23); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
+(JLW-0004, S-G4-20), daarna H-SYNCPLAY-MENU (JLW-0006, S-G3-24), H-ITEMDETAILS (JLW-0007, S-G3-25), H-DEVICEPROFILE (JLW-0008, S-G4-21), H-PLAYBACKINFO (JLW-0009, S-G4-22) H-ROUTE (JLW-0010, S-G4-41), H-SKIPTEXT (JLW-0011), H-SEGACTION (JLW-0012) H-SYNCPLAY-SKIP (JLW-0013, S-G4-23), H-LIVETV-EDITOR (JLW-0014) en H-LIVETV-RECORDINGS (JLW-0015, S-G4-54); de andere werknamen hieronder zijn nog planning. Elke haak hierna komt per functie, met een eigen
 regel `JLW-NNNN` in dit register.
 
 | Werknaam (bouwplan §10.11) | P0-planning | Upstream-bestand op v12.4 (haak) | Voor | Herbeoordeling 12.x |

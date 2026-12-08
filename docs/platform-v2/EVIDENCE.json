@@ -438,5 +438,15 @@
     "bewijs": "Niet gemeten: vraagt een echte bibliotheek en echte kijkers.",
     "blokkade": "NIET GEVALIDEERD (echte NAS)",
     "opmerking": "Echte bibliotheek en echte kijkers nodig; zie STAPPEN_P6.md."
+  },
+  {
+    "id": "B03-012",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-08",
+    "status": "Bezig",
+    "validatie": "Sim-getest; NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel (S-G4-54): twee haken met eigen JLW-nummer, elk één import en één aanroep met foutgrens: H-LIVETV-EDITOR (JLW-0014, renderTimer in src/components/recordingcreator/recordingeditor.js) en H-LIVETV-RECORDINGS (JLW-0015, renderTab in src/apps/legacy/controllers/livetv/livetvrecordings.js); code in src/jelly-leon/livetv/ (api, overlapWarning, recordingStatus, strings). Overlapwaarschuwing vóór het opslaan (EX38) in de opname-editor via POST /media/v1/livetv/overlap-check: alleen als elke tuner overlap meldt, met de beperkingen (tuner- of GPU-capaciteit) en de conflicterende opnames; opnieuw bij wijziging van de opvulminuten. Opnamestatus (tellers, tuners, lijst gepland/bezig/voltooid/mislukt/gestopt/vervallen) op de opnamen-tab via GET /media/v1/livetv/status en /recordings. Ankers UG-WEB-32 en 33. Alleen createElement + textContent, geen browseropslag. vitest 616/616 (livetv.test.ts 18 tests: overlap met beperkingen en conflicten, geen waarschuwing zonder overlap, opnamestatus laden/lijst/leeg/fout, negatief a: 404/403/500/ongeldig = DOM gelijk aan stock, negatief b: geforceerde fout); lint 0 fouten, stylelint, build:check, build:production en escheck exit 0. Chromium (web_smoke.py --livetv, Legacy): mock 42/42 stappen exit 0 (waarschuwing met Tuner vol en conflict, geen waarschuwing zonder overlap, statuslijst); afwezig (module uit 404) in fork 41/41 en stock 41/41 exit 0: editor en opnamen-tab gelijk aan stock.",
+    "blokkade": "NIET GEVALIDEERD (hardware): echte tuner; zie N-P6-09.",
+    "opmerking": "webdeel; NIET GEVALIDEERD (hardware): echte tuner; zie N-P6-09. De routes van S-G4-53 en de upstream-timers zijn in de browser nagebootst (de lokale image jelly-leon:s-g4-29 bevat S-G4-53 nog niet en de officiële image heeft geen tuner). Browser alleen Legacy: Modern tekent Live TV met React zonder tabs zonder tunerbibliotheek (stap in de proef als NIET BEPROEFD gemeld); de statushaak raakt alleen de Legacy-opnamentab, de editor-haak is gedeeld. Mogelijk vervolg: statusblok in de Modern-opnamentab."
   }
 ]

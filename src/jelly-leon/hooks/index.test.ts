@@ -46,8 +46,8 @@ function regel(naam: string, reden: string) {
 
 describe('Jelly Leon: haakmodule (jlHook)', () => {
     describe('Tabel', () => {
-        it('should only list the placed hooks in the handler table (JLW-0004 home.sections, JLW-0006 syncplay.menu, JLW-0007 itemdetails.reload, JLW-0008 deviceProfile)', () => {
-            expect(JL_HOOK_HANDLERS.map(([ naam ]) => naam)).toEqual([ 'home.sections', 'syncplay.menu', 'itemdetails.reload', 'deviceProfile' ]);
+        it('should only list the placed hooks in the handler table (JLW-0004 home.sections, JLW-0006 syncplay.menu, JLW-0007 itemdetails.reload, JLW-0008 deviceProfile, JLW-0014 livetv.recording, JLW-0015 livetv.recordings)', () => {
+            expect(JL_HOOK_HANDLERS.map(([ naam ]) => naam)).toEqual([ 'home.sections', 'syncplay.menu', 'itemdetails.reload', 'deviceProfile', 'livetv.recording', 'livetv.recordings' ]);
         });
 
         it('should have unique hook names in the handler table (the list form does not stop a duplicate)', () => {

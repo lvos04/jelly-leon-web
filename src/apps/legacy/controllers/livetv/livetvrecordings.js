@@ -3,6 +3,7 @@ import { getBackdropShape } from 'components/cardbuilder/utils/shape';
 import imageLoader from 'components/images/imageLoader';
 import loading from 'components/loading/loading';
 import Dashboard from 'utils/dashboard';
+import { jlHook } from 'jelly-leon/hooks';
 
 import 'scripts/livetvcomponents';
 import 'components/listview/listview.scss';
@@ -108,6 +109,7 @@ export default function (view, params, tabContent) {
             renderLatestRecordings(tabContent, latestPromise);
             renderRecordingFolders(tabContent, foldersPromise);
             lastFullRender = new Date().getTime();
+            void jlHook('livetv.recordings', { tabContent, apiClient: ApiClient });
         }
     };
 }

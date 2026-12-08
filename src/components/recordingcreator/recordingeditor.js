@@ -16,6 +16,7 @@ import './recordingcreator.scss';
 import 'material-design-icons-iconfont';
 import '../../styles/flexstyles.scss';
 import template from './recordingeditor.template.html';
+import { jlHook } from 'jelly-leon/hooks';
 
 let currentDialog;
 let recordingDeleted = false;
@@ -33,6 +34,7 @@ function renderTimer(context, item) {
     context.querySelector('#txtPrePaddingMinutes').value = item.PrePaddingSeconds / 60;
     context.querySelector('#txtPostPaddingMinutes').value = item.PostPaddingSeconds / 60;
 
+    void jlHook('livetv.recording', { context, item, apiClient: ServerConnections.getApiClient(currentServerId) });
     loading.hide();
 }
 

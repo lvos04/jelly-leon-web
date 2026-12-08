@@ -1713,6 +1713,18 @@ def toelating_part(api: Api, args: argparse.Namespace, report: Report, creds: di
                        f"{type(exc).__name__}: {' | '.join(str(exc).splitlines()[:12])[:900]}")
 
 
+def livetv_part(api: Api, args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
+    """--livetv: overlapwaarschuwing en opnamestatus (B03-012 webdeel) per layout; routes in de browser nagebootst."""
+    import livetv_proef  # noqa: PLC0415 - alleen nodig bij --livetv
+
+    for layout in args.layouts:
+        try:
+            livetv_proef.livetv_phase(base, args, report, creds, ids, layout)
+        except Exception as exc:  # noqa: BLE001 - elke browserfout is een mislukte stap
+            report.add(f"[{layout.capitalize()}] livetv-proef zonder onverwachte fout", False,
+                       f"{type(exc).__name__}: {' | '.join(str(exc).splitlines()[:12])[:900]}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Web-client-smoketest (headless Chromium, officiële serverimage).")
     parser.add_argument("--modus", dest="mode", choices=("fork", "stock"), default="fork")
@@ -1760,6 +1772,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--toelating", dest="toelating", choices=("afwezig", "mock"), default=None,
                         help="afwezig: plugin niet geladen, geen verzoek naar E19 en geen dialoog; mock: E19 in de browser "
                              "beantwoord, groep echt (alleen lokaal, B03-025 webdeel, S-G4-43)")
+    parser.add_argument("--livetv", dest="livetv", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: module uit (404), editor en opnamen-tab gelijk aan stock; mock: routes van S-G4-53 in de "
+                             "browser beantwoord (alleen lokaal, B03-012 webdeel, S-G4-54)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1802,6 +1817,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if args.toelating == "mock" and args.mode != "fork":
         print("FOUT: --toelating mock kan alleen met --modus fork (de stock-webclient heeft de plugin niet)", file=sys.stderr)
+        return 3
+    if args.livetv == "mock" and args.mode != "fork":
+        print("FOUT: --livetv mock kan alleen met --modus fork (de stock-webclient heeft de haken niet)", file=sys.stderr)
         return 3
     if args.toelating and args.url:
         print("FOUT: --toelating vraagt een eigen server (geen --url)", file=sys.stderr)
@@ -1867,6 +1885,8 @@ def main(argv: list[str] | None = None) -> int:
                     segments_part(api, args, report, creds, ids, base)
                 if args.toelating:
                     toelating_part(api, args, report, creds, ids, base)
+                if args.livetv:
+                    livetv_part(api, args, report, creds, ids, base)
             except ImportError:
                 print("FOUT: playwright ontbreekt (pip install -r tools/jelly-leon-web/requirements-dev.txt)", file=sys.stderr)
                 report.add("browserdeel uitgevoerd", False, "playwright ontbreekt: browserstappen niet uitgevoerd")
