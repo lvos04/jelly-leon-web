@@ -192,12 +192,12 @@
   {
     "id": "JLT-14",
     "status": "Bezig",
-    "validatie": "Sim-getest; Unit-getest",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
     "bewijs": "Deel web (S-G4-20 en S-G4-45): zie B03-036; web_smoke.py --aanbevelingen rij tegen een lokale jelly-leon-image 39/39 (rij) en 45/45 (rij en dialogen) en zonder module (stock 12.4) 47/47",
     "blokkade": "",
     "opmerking": "Deel web; het serverdeel staat in de repo jelly-leon.",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-11-30"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "JLT-15",
@@ -232,12 +232,12 @@
   {
     "id": "JLT-02",
     "status": "Bezig",
-    "validatie": "Unit-getest",
+    "validatie": "Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
     "bewijs": "Deel web (S-G3-24): niets aan pauze, hervatten, spoelen of groepsskip veranderd (de plugin leest alleen events en zaait instellingen); de hermeting is NIET GEMETEN (geen exclusief meetvenster, emulatorrun vraagt gradle.lock).",
     "blokkade": "",
     "opmerking": "Hermeting met de plugin aan volgt samen met JLT-01.",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-01"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "B03-025",
@@ -448,5 +448,15 @@
     "bewijs": "Webdeel (S-G4-54, ronde 2): drie haken met eigen JLW-nummer, elk één import en één aanroep met foutgrens: H-LIVETV-CREATE (JLW-0016, createRecording in src/components/recordingcreator/recordinghelper.js: overlapcontrole vóór het aanmaken van een enkele opname; bij overlap een bevestigingsdialoog met conflict en beperking, Annuleren maakt geen timer, Toch opnemen wel), H-LIVETV-EDITOR (JLW-0014, renderTimer in recordingeditor.js: waarschuwing bij het bewerken van de opvulminuten, met exclude_timer_id zodat een timer niet met zichzelf botst) en H-LIVETV-RECORDINGS (JLW-0015, renderTab in src/apps/legacy/controllers/livetv/livetvrecordings.js: opnamestatus). Code in src/jelly-leon/livetv/. Contract: POST /media/v1/livetv/overlap-check van S-G4-53 (jelly-leon@c7b493d432: telt plugin-opnames én upstream-timers mee, exclude_timer_id, source plugin of upstream_timer, tuner_id kan null zijn); alle tuners worden getoetst (maximaal 32) en alleen als elke tuner overlap meldt volgt een waarschuwing. Ankers UG-WEB-32, 33 en 34. Alleen createElement + textContent (dialogtekst geëscaped), geen browseropslag. Unit: vitest 631/631 (livetv.test.ts 33 tests, o.a. vóór het aanmaken, exclude_timer_id, upstream_timer met tuner_id null, negen tuners, 404/403/500/ongeldig = stock, geforceerde fout); lint 0 fouten, stylelint, build:check, build:production en escheck exit 0. Browser (Chromium, Legacy, web_smoke.py --livetv, STATEFUL simulatie van het S-G4-53-contract in de browser: de simulatie houdt aangemaakte timers bij en rekent op tijdoverlap en exclude_timer_id): mock 32/32 stappen exit 0 (1e opname zonder waarschuwing; 2e overlappende opname toont de dialoog vóór het aanmaken; Annuleren maakt geen timer; Toch opnemen wel; bewerken van een enkele timer zonder zelfconflict; met twee overlappende timers wel een waarschuwing; opnamestatus); module uit (404) in fork 28/28 en stock 28/28 exit 0: opnemen, editor en opnamen-tab gelijk aan stock. De overlapcontrole voor reeksopnames en de opnamestatus in de Modern-layout zijn niet gebouwd.",
     "blokkade": "NIET GEVALIDEERD (hardware): echte tuner; zie N-P6-09. Web in Chromium (Legacy); drie browsers in S-G4-39. De browserproef gebruikt een stateful simulatie van het S-G4-53-contract, geen echte serverbackend (de lokale web-smoke-image heeft geen tuner); de volledige integratie met de backend loopt via S-G4-39.",
     "opmerking": "webdeel; NIET GEVALIDEERD (hardware): echte tuner; zie N-P6-09. De E2E in jelly-leon-web draait met een stateful simulatie van het S-G4-53-contract (jelly-leon@c7b493d432) en nagebootste upstream-timers, omdat de lokale web-smoke-image geen tuner bevat; de volledige integratie en drie browsers lopen via S-G4-39. Browser alleen Legacy: Modern tekent Live TV met React zonder tabs zonder tunerbibliotheek (stap in de proef als NIET BEPROEFD gemeld); de opnamestatus staat alleen op de Legacy-opnamentab (vervolgpunt: haak in de React-opnamentab). Alleen enkele opnames worden vóór het aanmaken getoetst; de server toetst het daadwerkelijke plannen via POST /recordings nog alleen tegen eigen opnames. De GPU-beperking (gpu_lane_capacity) verschijnt alleen als de server die teruggeeft; de upstream-editor stuurt geen transcode mee, dus de web triggert die niet zelf."
+  },
+  {
+    "id": "B03-028",
+    "status": "Geblokkeerd",
+    "validatie": "NIET GEVALIDEERD (echte NAS)",
+    "bewijs": "Niets gebouwd: het webdeel kwam uit S-G4-24, dat vervallen is door besluit BG-12 \"chat en reacties uit\".",
+    "blokkade": "Geblokkeerd (besluit BG-12): chat en reacties staan uit; S-G4-24 vervallen. NIET GEVALIDEERD (echte NAS).",
+    "opmerking": "Gevraagde validatietekst 'Geblokkeerd (besluit BG-12)' is geen waarde uit de vaste lijst van §11; daarom staat die in blokkade en in validatie de lijstwaarde (zoals JLT-08 in jelly-leon). Deblokkeren vraagt dat de gebruiker BG-12 herziet.",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-09"
   }
 ]
