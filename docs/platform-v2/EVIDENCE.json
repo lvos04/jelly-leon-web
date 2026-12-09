@@ -193,7 +193,7 @@
     "id": "JLT-14",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
-    "bewijs": "Deel web (S-G4-20 en S-G4-45): zie B03-036; web_smoke.py --aanbevelingen rij tegen een lokale jelly-leon-image 39/39 (rij) en 45/45 (rij en dialogen) en zonder module (stock 12.4) 47/47",
+    "bewijs": "Deel web (S-G4-20 en S-G4-45): zie B03-036; web_smoke.py --aanbevelingen rij tegen een lokale jelly-leon-image 39/39 (rij) en 45/45 (rij en dialogen) en zonder module (stock 12.4) 47/47 Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "",
     "opmerking": "Deel web; het serverdeel staat in de repo jelly-leon.",
     "repo": "jelly-leon-web",
@@ -283,11 +283,11 @@
     "id": "JLT-38",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
-    "bewijs": "Deel web (S-G3-25): kwaliteitslabel op de detailpagina in Modern en Legacy (Chromium) via JLW-0007; zie B03-057 (jelly-leon-web).",
+    "bewijs": "Deel web (S-G3-25): kwaliteitslabel op de detailpagina in Modern en Legacy (Chromium) via JLW-0007; zie B03-057 (jelly-leon-web). Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "NIET GEVALIDEERD (hardware): officiële en eigen Android-app, tv-browsers; clientmatrix en Hub-kaart volgen in golf 4.",
     "opmerking": "deel web; clientmatrix en Hub-kaart volgen in golf 4",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-03"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "B03-065",
@@ -313,21 +313,21 @@
     "id": "JLT-42",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
-    "bewijs": "Deel web (S-G4-21): capability-probe (src/jelly-leon/deviceProfile/probe.ts) met MediaCapabilities, matchMedia, canPlayType, Canvas2D en AudioContext, afgekapt op ≤ 2 s en geweigerd boven 64 KiB, eenmaal per clientversie naar PUT /media/v1/devices/self/probe (E2) met Idempotency-Key. Bewezen in probe.test.ts, deviceProfileHook.test.ts en Chromium-smoketest web_smoke.py --modus fork --apparaatprofiel mock (55/55 stappen in Modern en Legacy, probe 5467 B met role=jelly_leon_web en juiste layout). Deel web (S-G4-41): bevestigingsproef W5 (src/jelly-leon/device/trial.ts): een verruimende regel telt alleen tijdens de proef (setTrialRule in deviceProfileHook.ts) en blijft 'voorgesteld' tot E7 confirm na een gelukte Direct Play-proefsessie; zonder gelukte sessie 409 test_session_required (regel blijft voorgesteld), fout bij afspelen geeft 'afgewezen (technisch)', kinderprofiel krijgt geen bevestigknop. Bewezen in trial.test.ts, page.test.ts, deviceProfileHook.test.ts en web_smoke.py --dit-apparaat mock (59/59, Modern en Legacy).",
+    "bewijs": "Deel web (S-G4-21): capability-probe (src/jelly-leon/deviceProfile/probe.ts) met MediaCapabilities, matchMedia, canPlayType, Canvas2D en AudioContext, afgekapt op ≤ 2 s en geweigerd boven 64 KiB, eenmaal per clientversie naar PUT /media/v1/devices/self/probe (E2) met Idempotency-Key. Bewezen in probe.test.ts, deviceProfileHook.test.ts en Chromium-smoketest web_smoke.py --modus fork --apparaatprofiel mock (55/55 stappen in Modern en Legacy, probe 5467 B met role=jelly_leon_web en juiste layout). Deel web (S-G4-41): bevestigingsproef W5 (src/jelly-leon/device/trial.ts): een verruimende regel telt alleen tijdens de proef (setTrialRule in deviceProfileHook.ts) en blijft 'voorgesteld' tot E7 confirm na een gelukte Direct Play-proefsessie; zonder gelukte sessie 409 test_session_required (regel blijft voorgesteld), fout bij afspelen geeft 'afgewezen (technisch)', kinderprofiel krijgt geen bevestigknop. Bewezen in trial.test.ts, page.test.ts, deviceProfileHook.test.ts en web_smoke.py --dit-apparaat mock (59/59, Modern en Legacy). Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "NIET GEVALIDEERD (hardware): echte browsermatrix op doelapparaten (tv-browsers, WebKit, Android en telefoons); web in Chromium; echte beoordeling van beeld en geluid door een mens op echte apparaten NIET GEVALIDEERD (hardware).",
     "opmerking": "Alleen Chromium-headless in simulator en jsdom-unit-tests; overige browsers/toestellen volgen bij apparaatvalidatie.",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-06"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "JLT-48",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
-    "bewijs": "Deel web (S-G4-21): rolbepaling en samenvoeging van profieladvies E1 (role.ts, merge.ts, deviceProfileHook.ts, haak JLW-0008 in src/components/apphost.js). Officiële app (NativeShell zonder eigen booleaanse eigenschap jellyLeonBuild === true en zonder opt-in) verstuurt 0 verzoeken naar E1/E2 en behoudt exact het upstreamprofiel; eigen app (jellyLeonBuild === true) gebruikt rol jelly_leon_app; browser gebruikt jelly_leon_web. Bewezen in role.test.ts, merge.test.ts, deviceProfileHook.test.ts en web_smoke.py --modus fork --apparaatprofiel mock (55/55) en --apparaatprofiel afwezig (51/51) in Modern en Legacy.",
+    "bewijs": "Deel web (S-G4-21): rolbepaling en samenvoeging van profieladvies E1 (role.ts, merge.ts, deviceProfileHook.ts, haak JLW-0008 in src/components/apphost.js). Officiële app (NativeShell zonder eigen booleaanse eigenschap jellyLeonBuild === true en zonder opt-in) verstuurt 0 verzoeken naar E1/E2 en behoudt exact het upstreamprofiel; eigen app (jellyLeonBuild === true) gebruikt rol jelly_leon_app; browser gebruikt jelly_leon_web. Bewezen in role.test.ts, merge.test.ts, deviceProfileHook.test.ts en web_smoke.py --modus fork --apparaatprofiel mock (55/55) en --apparaatprofiel afwezig (51/51) in Modern en Legacy. Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "NIET GEVALIDEERD (echte NAS): koppeling met echte module Devices (E1/E2) op de NAS; NIET GEVALIDEERD (hardware): echte officiële apps en tv-clients.",
     "opmerking": "Alleen het webprofiel- en NativeShell-contractdeel; clientmatrix en echte server volgen buiten deze lokale simulatorstap.",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-06"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "JLT-49",
@@ -353,21 +353,21 @@
     "id": "JLT-41",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
-    "bewijs": "Deel web (S-G4-22): hele terugval gemeten van het hangende Direct Play-streamverzoek tot beeld via omzetten (E3 ok met fallback_from), testfilm H.264/AAC mp4 60 s, Direct Play in de browser vastgehouden: n=10 (5 Modern, 5 Legacy), p95 8434 ms, max 8434 ms, grens 12000 ms; een ontbrekende meting telt als mislukt (V-005). Commando: web_smoke.py --modus fork --afspelen mock --terugval-runs 5 (Chromium 153 headless + officiële serverimage 12.4 op digest, Modern en Legacy, E1/E3/E4/E5 lokaal in de browser beantwoord) 69/69 stappen; --modus stock --afspelen afwezig 45/45. Unit: stall.test.ts (nepklok).",
+    "bewijs": "Deel web (S-G4-22): hele terugval gemeten van het hangende Direct Play-streamverzoek tot beeld via omzetten (E3 ok met fallback_from), testfilm H.264/AAC mp4 60 s, Direct Play in de browser vastgehouden: n=10 (5 Modern, 5 Legacy), p95 8434 ms, max 8434 ms, grens 12000 ms; een ontbrekende meting telt als mislukt (V-005). Commando: web_smoke.py --modus fork --afspelen mock --terugval-runs 5 (Chromium 153 headless + officiële serverimage 12.4 op digest, Modern en Legacy, E1/E3/E4/E5 lokaal in de browser beantwoord) 69/69 stappen; --modus stock --afspelen afwezig 45/45. Unit: stall.test.ts (nepklok). Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "web in Chromium; drie browsers in S-G4-39; echte tv's en HDR-schermen NIET GEVALIDEERD (hardware).",
     "opmerking": "Alleen Chromium headless tegen de stock-serverimage met lokaal beantwoorde E1/E3/E5; de echte module Devices en echte apparaten volgen.",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-06"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "JLT-47",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (hardware)",
-    "bewijs": "Webdeel (S-G4-22): het W1-label kiest per E5-antwoord de tekst (HDR → SDR omgezet (GPU), Dolby Vision → HDR10, Ondertitel ingebrand, Omgezet: <hoogte> <codec> (software|GPU), Geluid omgezet: 5.1 → stereo) en toont niets bij het origineel (BG-29 a), getoetst in explain.test.ts en controller.test.ts; in de browser het label na omzetten (Modern en Legacy).",
+    "bewijs": "Webdeel (S-G4-22): het W1-label kiest per E5-antwoord de tekst (HDR → SDR omgezet (GPU), Dolby Vision → HDR10, Ondertitel ingebrand, Omgezet: <hoogte> <codec> (software|GPU), Geluid omgezet: 5.1 → stereo) en toont niets bij het origineel (BG-29 a), getoetst in explain.test.ts en controller.test.ts; in de browser het label na omzetten (Modern en Legacy). Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "webdeel; beoordeling van beeld op een echt HDR-scherm NIET GEVALIDEERD (hardware)",
     "opmerking": "webdeel; beoordeling van beeld op een echt HDR-scherm NIET GEVALIDEERD (hardware)",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-06"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "B03-008",
@@ -393,11 +393,11 @@
     "id": "JLT-55",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS)",
-    "bewijs": "Deel web (S-G4-23): unit- en Chromium-proeven van de drie skip-haken (JLW-0011, 0012, 0013); zie B03-076 voor de uitkomsten (negatief a t/m e).",
+    "bewijs": "Deel web (S-G4-23): unit- en Chromium-proeven van de drie skip-haken (JLW-0011, 0012, 0013); zie B03-076 voor de uitkomsten (negatief a t/m e). Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "NIET GEVALIDEERD (echte NAS): alleen simulator; hint, correctiepaneel en voorkeurmenu: zie B03-076 (S-G4-46).",
     "opmerking": "deel web",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-08"
+    "bijgewerkt": "2026-12-09"
   },
   {
     "id": "B03-007",
@@ -422,10 +422,10 @@
   {
     "id": "JLT-54",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-12-08",
+    "bijgewerkt": "2026-12-09",
     "status": "Bezig",
     "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS)",
-    "bewijs": "Webdeel (S-G4-46): fork-eigen plugin src/plugins/jellyLeon/segments (plugin, controller, api, strings, scss); geen core-patch, geen persistente browseropslag. Hint 'Na de aftiteling volgt nog een scène' (5 s, sluitbaar, aria-live) alleen bij een protected-interval uit GET /media/v1/segments/{itemId}; 'Klopt niet' (POST .../reports, soorten wrong_start, not_a_segment, missing, skipped_content; 429-tekst; niet voor kinderprofielen); correctiepaneel 'Segmenten' voor editors (POST .../corrections en .../undo met If-Match en Idempotency-Key; 412 en afwijzing met trace_id; schaduwmelding); 'Mijn overslaan-voorkeur' (PUT /preferences/me, ververst direct het geheugen van skipHooks; fout: 'Voorkeur niet opgeslagen'). Ook S-G4-23-K1: userId-controle voor de inflight-uitgang in skipHooks.ts. Unit: segmentsPlugin.test.ts en skipHooks.test.ts, negatief a t/m f. npm run test 586/586, lint 0 fouten, build:check, stylelint, build:production en escheck exit 0, pytest 350/350. E2E (segmenten_proef.py): --modus fork --segmenten mock 74/74 stappen exit 0; --modus fork en --modus stock --segmenten afwezig 44/44 exit 0 (Modern en Legacy; routes in de browser nagebootst).",
+    "bewijs": "Webdeel (S-G4-46): fork-eigen plugin src/plugins/jellyLeon/segments (plugin, controller, api, strings, scss); geen core-patch, geen persistente browseropslag. Hint 'Na de aftiteling volgt nog een scène' (5 s, sluitbaar, aria-live) alleen bij een protected-interval uit GET /media/v1/segments/{itemId}; 'Klopt niet' (POST .../reports, soorten wrong_start, not_a_segment, missing, skipped_content; 429-tekst; niet voor kinderprofielen); correctiepaneel 'Segmenten' voor editors (POST .../corrections en .../undo met If-Match en Idempotency-Key; 412 en afwijzing met trace_id; schaduwmelding); 'Mijn overslaan-voorkeur' (PUT /preferences/me, ververst direct het geheugen van skipHooks; fout: 'Voorkeur niet opgeslagen'). Ook S-G4-23-K1: userId-controle voor de inflight-uitgang in skipHooks.ts. Unit: segmentsPlugin.test.ts en skipHooks.test.ts, negatief a t/m f. npm run test 586/586, lint 0 fouten, build:check, stylelint, build:production en escheck exit 0, pytest 350/350. E2E (segmenten_proef.py): --modus fork --segmenten mock 74/74 stappen exit 0; --modus fork en --modus stock --segmenten afwezig 44/44 exit 0 (Modern en Legacy; routes in de browser nagebootst). Rapport: docs/platform-v2/test-evidence/gate-p4-web-bewijs.md.",
     "blokkade": "NIET GEVALIDEERD (echte NAS): alleen simulator.",
     "opmerking": "deel speler Let op: de plugin staat nog niet in web-config.jellyleon.json van jelly-leon (plugins: []) en de server geeft protected momenteel alleen terug bij view=candidate; dat is werk voor de jelly-leon-baan, de E2E bootste dit na."
   },
