@@ -1,0 +1,165 @@
+// Opmaak van de dialoog "Ondertitels (Jelly Leon)" (W2) en de correctie-editor (W3); de rest komt uit de upstream formdialog.
+// Kleur nooit als enige drager: elke toestand heeft ook tekst. Onbekend is grijs, nooit groen.
+.jlSubDialog {
+    .jlSubBody {
+        padding: 0.5em 1em 1em;
+    }
+
+    .jlSubStatus {
+        padding: 0.6em 0.8em;
+        border-left: 0.35em solid #888;
+        border-radius: 0.2em;
+        background: rgba(128, 128, 128, 0.15);
+        margin-bottom: 0.75em;
+    }
+
+    .jlSubTone-goed {
+        border-left-color: #2e7d32;
+    }
+
+    .jlSubTone-wacht {
+        border-left-color: #f9a825;
+    }
+
+    .jlSubTone-fout {
+        border-left-color: #c62828;
+    }
+
+    .jlSubTone-uit,
+    .jlSubTone-onbekend {
+        border-left-color: #888;
+    }
+
+    .jlSubBadge {
+        display: inline-block;
+        padding: 0.1em 0.5em;
+        border-left: 0.3em solid #888;
+        background: rgba(128, 128, 128, 0.15);
+    }
+
+    .jlSubActions,
+    .jlSubRowActions,
+    .jlSubFeedback,
+    .jlSubEditorTools,
+    .jlSubOffset,
+    .jlSubPager,
+    .jlSubFooter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5em;
+        margin: 0.5em 0;
+    }
+
+    // Onder de inhoud in plaats van eroverheen (upstream: absoluut met 20em ruimte in de inhoud).
+    .jlSubFooter {
+        position: static;
+        flex-shrink: 0;
+        justify-content: flex-start;
+        padding: 0.5em 1em;
+    }
+
+    .jlSubTranslation {
+        padding: 0.6em 0;
+        border-top: 1px solid rgba(128, 128, 128, 0.3);
+    }
+
+    .jlSubMessage,
+    .jlSubHint,
+    .jlSubWarnText {
+        margin: 0.4em 0;
+        overflow-wrap: anywhere;
+    }
+
+    .jlSubTracks {
+        padding-left: 1.2em;
+        overflow-wrap: anywhere;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+        outline: 2px solid #00a4dc;
+        outline-offset: 2px;
+    }
+}
+
+.jlSubEditor {
+    .jlSubTableWrap {
+        overflow-x: auto;
+    }
+
+    .jlSubEditorTable {
+        width: 100%;
+        border-collapse: collapse;
+
+        th,
+        td {
+            padding: 0.4em;
+            text-align: left;
+            vertical-align: top;
+            border-bottom: 1px solid rgba(128, 128, 128, 0.3);
+            overflow-wrap: anywhere;
+        }
+    }
+
+    .jlSubCaption {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+
+    .jlSubText {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 12em;
+        font: inherit;
+    }
+
+    .jlSubOffsetInput {
+        width: 7em;
+        font: inherit;
+    }
+
+    .jlSubCueWarn {
+        background: rgba(198, 40, 40, 0.15);
+
+        .jlSubWarnText {
+            font-weight: bold;
+        }
+    }
+
+    .jlSubCueChanged .jlSubText {
+        border: 2px solid #00a4dc;
+    }
+
+    .jlSubOver {
+        font-weight: bold;
+        text-decoration: underline;
+    }
+
+    // Smal scherm (360/390/768 px): elke cue als blok met de kolomnaam ervoor.
+    @media (max-width: 59.99em) {
+        .jlSubEditorTable {
+            thead {
+                display: none;
+            }
+
+            tr,
+            td {
+                display: block;
+            }
+
+            td::before {
+                content: attr(data-label) ": ";
+                font-weight: bold;
+            }
+
+            .jlSubText {
+                min-width: 0;
+            }
+        }
+    }
+}

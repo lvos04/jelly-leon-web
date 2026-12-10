@@ -38,6 +38,10 @@ Stappen (elk met eigen resultaat in het rapport):
           upstream-zoekpagina en geen eigen element erin; bij mock (alleen lokaal) beantwoordt de browser
           GET /media/v1/search: menupunt, zoekterm → titel, tijdcode en cue, "Afspelen vanaf hier" start met de tijdcode
           in ticks, leeg, fout en een kinderprofiel dat alleen "Geen treffer" ziet; een netwerkfout laat de upstream-zoekpagina werken
+          Met --ondertitels: "Ondertitels (Jelly Leon)" en de correctie-editor (S-P5-120/121, B03-048/B03-049 webdeel;
+          ondertitels_proef.py): bij afwezig (stock/module uit) geen ingang en geen consolefout; bij mock (alleen lokaal)
+          beantwoordt de browser de routes van module Subtitles: rechten, 404, 501, XSS, taak stoppen bij sluiten,
+          editor met 412, >42 tekens, woordenlijst na bevestiging, alleen-toetsenbord, geforceerde fouten, 360-1440 px
   Opslag  (alleen als dit script de server zelf start; uit te zetten met --zonder-herstart)
           herstart van de container → zelfde server-ID, beheerder logt in, testnummer met hetzelfde ID, stream 200,
           kinderprofiel ziet nog steeds niets; in modus fork daarna "terugzetten": dezelfde /config met de
@@ -1725,6 +1729,14 @@ def livetv_part(api: Api, args: argparse.Namespace, report: Report, creds: dict,
                        f"{type(exc).__name__}: {' | '.join(str(exc).splitlines()[:12])[:900]}")
 
 
+def subtitles_part(args: argparse.Namespace, report: Report, creds: dict, ids: dict, base: str) -> None:
+    """--ondertitels: ingang, dialoog W2 en editor W3 (S-P5-120/121) per layout; routes in de browser nagebootst."""
+    import ondertitels_proef  # noqa: PLC0415 - alleen nodig bij --ondertitels
+
+    for layout in args.layouts:
+        ondertitels_proef.ondertitels_phase(base, args, report, creds, ids, layout)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Web-client-smoketest (headless Chromium, officiële serverimage).")
     parser.add_argument("--modus", dest="mode", choices=("fork", "stock"), default="fork")
@@ -1775,6 +1787,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--livetv", dest="livetv", choices=("afwezig", "mock"), default=None,
                         help="afwezig: module uit (404), editor en opnamen-tab gelijk aan stock; mock: routes van S-G4-53 in de "
                              "browser beantwoord (alleen lokaal, B03-012 webdeel, S-G4-54)")
+    parser.add_argument("--ondertitels", dest="ondertitels", choices=("afwezig", "mock"), default=None,
+                        help="afwezig: geen ingang 'Ondertitels (Jelly Leon)' (stock/module uit, 404) en geen consolefout; "
+                             "mock: routes van module Subtitles in de browser beantwoord (alleen lokaal, S-P5-120/121)")
     parser.add_argument("--terugval-runs", dest="fallback_runs", type=int, default=5,
                         help="aantal gemeten terugvallen per layout bij --afspelen mock (JLT-41)")
     parser.add_argument("--layouts", default="modern,legacy",
@@ -1820,6 +1835,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if args.livetv == "mock" and args.mode != "fork":
         print("FOUT: --livetv mock kan alleen met --modus fork (de stock-webclient heeft de haken niet)", file=sys.stderr)
+        return 3
+    if args.ondertitels == "mock" and args.mode != "fork":
+        print("FOUT: --ondertitels mock kan alleen met --modus fork (de stock-webclient heeft de haak niet)", file=sys.stderr)
         return 3
     if args.toelating and args.url:
         print("FOUT: --toelating vraagt een eigen server (geen --url)", file=sys.stderr)
@@ -1887,6 +1905,8 @@ def main(argv: list[str] | None = None) -> int:
                     toelating_part(api, args, report, creds, ids, base)
                 if args.livetv:
                     livetv_part(api, args, report, creds, ids, base)
+                if args.ondertitels:
+                    subtitles_part(args, report, creds, ids, base)
             except ImportError:
                 print("FOUT: playwright ontbreekt (pip install -r tools/jelly-leon-web/requirements-dev.txt)", file=sys.stderr)
                 report.add("browserdeel uitgevoerd", False, "playwright ontbreekt: browserstappen niet uitgevoerd")

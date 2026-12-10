@@ -54,8 +54,9 @@ export const JL_HOOK_HANDLERS: JlHookTable = [
     [ 'home.sections', () => import('../recommendations/homeRow') ],
     // JLW-0006 (H-SYNCPLAY-MENU): src/apps/modern/components/AppToolbar/menus/SyncPlayMenu.tsx, render-slot
     [ 'syncplay.menu', () => import('../../plugins/jellyLeon/watchTogether/menu') ],
-    // JLW-0007 (H-ITEMDETAILS): src/apps/legacy/controllers/itemDetails/index.js, reloadFromItem
-    [ 'itemdetails.reload', () => import('../quality/itemLabel') ],
+    // JLW-0007 (H-ITEMDETAILS): src/apps/legacy/controllers/itemDetails/index.js, reloadFromItem; de verdeler roept het
+    // kwaliteitslabel (W4) en de ingang "Ondertitels (Jelly Leon)" (W2, S-P5-120) aan, elk met een eigen foutgrens.
+    [ 'itemdetails.reload', () => import('./itemDetails') ],
     // JLW-0008 (H-DEVICEPROFILE): src/components/apphost.js, getDeviceProfile
     [ 'deviceProfile', () => import('../deviceProfile/deviceProfileHook') ],
     // JLW-0014 (H-LIVETV-EDITOR): src/components/recordingcreator/recordingeditor.js, renderTimer

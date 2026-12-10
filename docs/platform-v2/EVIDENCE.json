@@ -458,5 +458,35 @@
     "opmerking": "Gevraagde validatietekst 'Geblokkeerd (besluit BG-12)' is geen waarde uit de vaste lijst van §11; daarom staat die in blokkade en in validatie de lijstwaarde (zoals JLT-08 in jelly-leon). Deblokkeren vraagt dat de gebruiker BG-12 herziet.",
     "repo": "jelly-leon-web",
     "bijgewerkt": "2026-12-09"
+  },
+  {
+    "id": "B03-048",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-10",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel W2 (S-P5-120): ingang 'Ondertitels (Jelly Leon)' op de detailpagina als tweede afnemer van haak H-ITEMDETAILS (JLW-0007, geen extra upstream-wijziging: src/jelly-leon/hooks/itemDetails.ts verdeelt over kwaliteitslabel en ondertitels, elk met eigen foutgrens). Code in src/jelly-leon/subtitles/. Statusbalk met nl_status en reden (elke waarde een eigen Nederlandse tekst, onbekend grijs), knoppen alleen op permissions.can_request/can_edit (Maak Nederlandse vertaling, Maak gesynchroniseerde kopie, Corrigeer, Goedkeuren/Afkeuren/Verberg/Herstel via POST review met If-Match en Idempotency-Key), bronkandidaten, vertalingen met QC, taak volgen (GET jobs elke 5 s, stopt bij sluiten), 'Klopt deze vertaling?' één keer met Idempotency-Key, toestanden leeg/laden/fout/onbekend/geen rechten/uit (exacte uit-tekst), meldingen voor 409/412/422/428/501/503 (Retry-After). Proeven (a)-(g): geen knoppen zonder recht, 404 (kind/stock) geen ingang en geen consolefout, 501 uit-tekst zonder vertaalknop, geforceerde fout in de ingang laat de detailpagina werken, stock-server geen ingang, <script> in reden als tekst, sluiten stopt het pollen (ook in browser: 12 s na sluiten geen verzoek). Browser (Chromium headless, fork-build tegen stock 12.4 op digest; de routes van module Subtitles STATEFUL in de browser nagebootst: revisie en ETag lopen op, 412 bij verouderde If-Match): web_smoke.py --modus fork --ondertitels mock 96/96 stappen exit 0 (58 ondertitelstappen, Modern en Legacy); --modus fork --ondertitels afwezig 51/51 en --modus stock --ondertitels afwezig 45/45 exit 0 (geen ingang, geen fout van de paginacode). Unit: vitest 677/677 (subtitles.test.ts 33, editor.test.ts 13); forktools-pytest met test_ondertitels_proef.py; lint 0 fouten, stylelint, build:check, build:production en escheck (ES5) exit 0.",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): de echte serverplugin met module Subtitles (routes 1-3 en 6-10 van jelly-leon) en echte vertalingen; NIET GEVALIDEERD (hardware): echte televisies en mobiele apps, echte schermlezers op echte apparaten; zie N-P6-10.",
+    "opmerking": "NIET GEVALIDEERD: echte televisies en mobiele apps, echte schermlezers op echte apparaten, de NAS. Webdeel; de server geeft voor mode sync_copy nu 422 (unsupported): de knop toont dan 'Deze server kan een gesynchroniseerde kopie nog niet op aanvraag maken.'. De routes zijn in de browser nagebootst, niet de echte serverbackend."
+  },
+  {
+    "id": "B03-049",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-10",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Webdeel W3 (S-P5-121): correctie-editor over de volle breedte, alleen met can_edit (vers opgevraagd via route 1; geen route of adres, dus ook niet direct te openen). Tabel tijd/bron/Nederlands (bewerkbaar)/TPS/regels; regels > 42 tekens en een 3e regel gemarkeerd vóór opslaan; filters 'Alleen bevindingen' en 'Uit geheugen' (op de getoonde pagina: route 6 heeft geen serverfilter); pagina's met cursor en limit 50; 'Speel vanaf hier' via playbackManager met startPositionTicks; globale verschuiving ±100 ms; opslaan stuurt alleen gewijzigde cues (PATCH met If-Match en Idempotency-Key) en toont revisie en QC; 412 toont exact 'Iemand anders heeft dit intussen aangepast. Herlaad en probeer opnieuw.' en houdt de wijzigingen; woordenlijstvoorstellen alleen na bevestiging (PUT met If-Match en Idempotency-Key). Toetsenbord: modale focus (Tab blijft binnen, ook als de focus wegvalt), Escape sluit, focus terug naar Corrigeer en de ingang; ARIA (role=dialog, aria-modal, kolomkoppen, labels per tekstvak). Proeven (a)-(g) in vitest en browser, met alleen-toetsenbordreis en 360/390/768/1440 px zonder horizontale overloop in Modern en Legacy. Browser (Chromium headless, fork-build tegen stock 12.4 op digest; de routes van module Subtitles STATEFUL in de browser nagebootst: revisie en ETag lopen op, 412 bij verouderde If-Match): web_smoke.py --modus fork --ondertitels mock 96/96 stappen exit 0 (58 ondertitelstappen, Modern en Legacy); --modus fork --ondertitels afwezig 51/51 en --modus stock --ondertitels afwezig 45/45 exit 0 (geen ingang, geen fout van de paginacode). Unit: vitest 677/677 (subtitles.test.ts 33, editor.test.ts 13); forktools-pytest met test_ondertitels_proef.py; lint 0 fouten, stylelint, build:check, build:production en escheck (ES5) exit 0.",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): de echte serverplugin met module Subtitles (routes 1-3 en 6-10 van jelly-leon) en echte vertalingen; NIET GEVALIDEERD (hardware): echte televisies en mobiele apps, echte schermlezers op echte apparaten; zie N-P6-10.",
+    "opmerking": "NIET GEVALIDEERD: echte televisies en mobiele apps, echte schermlezers op echte apparaten, de NAS. Webdeel; geen sluitbevestiging bij onopgeslagen wijzigingen (vervolgpunt); afspelen is geblokkeerd zolang er onopgeslagen wijzigingen zijn."
+  },
+  {
+    "id": "JLT-29",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-10",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-P5-120, S-P5-121): beoordelen, corrigeren, feedback en woordenlijstvoorstellen (vertaalgeheugen: filter 'Uit geheugen') in de webclient, Modern en Legacy (Chromium); zie B03-048 en B03-049 (jelly-leon-web). Browser (Chromium headless, fork-build tegen stock 12.4 op digest; de routes van module Subtitles STATEFUL in de browser nagebootst: revisie en ETag lopen op, 412 bij verouderde If-Match): web_smoke.py --modus fork --ondertitels mock 96/96 stappen exit 0 (58 ondertitelstappen, Modern en Legacy); --modus fork --ondertitels afwezig 51/51 en --modus stock --ondertitels afwezig 45/45 exit 0 (geen ingang, geen fout van de paginacode). Unit: vitest 677/677 (subtitles.test.ts 33, editor.test.ts 13); forktools-pytest met test_ondertitels_proef.py; lint 0 fouten, stylelint, build:check, build:production en escheck (ES5) exit 0.",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): de echte serverplugin met module Subtitles (routes 1-3 en 6-10 van jelly-leon) en echte vertalingen; NIET GEVALIDEERD (hardware): echte televisies en mobiele apps, echte schermlezers op echte apparaten; zie N-P6-10.",
+    "opmerking": "NIET GEVALIDEERD: echte televisies en mobiele apps, echte schermlezers op echte apparaten, de NAS. Deel web; de serverkant (leren, vertaalgeheugen) hoort bij S-P5-106 in jelly-leon."
   }
 ]
