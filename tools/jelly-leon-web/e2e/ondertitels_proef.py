@@ -3,15 +3,19 @@ webdeel, JLT-29 webdeel.
 
 Aangeroepen door `web_smoke.py --ondertitels afwezig|mock` (simulator; géén echte NAS, Emby of account). De lokale
 serverimage kent module Subtitles van de serverplugin niet; bij `mock` beantwoordt de browser de routes 1, 2, 3, 6, 7, 8,
-9 en 10 (`/media/v1/subtitles/...`) zelf, alleen lokaal, met een STATEFUL simulatie van dat contract (revisie en ETag
-lopen op, 412 bij een verouderde If-Match, verzoeken worden geteld). Dit bewijst de webcode tegen het contract, niet de
-echte serverbackend.
+9 en 10 (`/media/v1/subtitles/...`) zelf, alleen lokaal, met een STATEFUL simulatie die trouw is aan het contract van
+`jelly-leon @ cf6d292dcd` (revisie en ETag `"r{rev}-v{versie}"` lopen op; 428 zonder en 412 bij een verouderde If-Match;
+route 8 met `revision` en 404 bij `restore` van de huidige revisie; feedback 200 met `votes`; spoor-`kind` text/image;
+taak-`phase` translate/qc; verzoeken worden geteld). Dit beproeft de webcode tegen een contracttrouwe nabootsing; de
+echte plugin wordt beproefd via de web-pin in S-P5-115.
 
   mock     modus fork, Modern en Legacy: ingang op de detailpagina, status met reden als tekst (XSS), knoppen per recht,
-           501 = uit-tekst zonder vertaalknop, taak volgen en stoppen bij sluiten, feedback één keer, editor met
-           paginering, drie wijzigingen = nieuwe revisie, 412 houdt de wijzigingen, >42 tekens gemarkeerd, woordenlijst
-           pas na bevestiging, "Speel vanaf hier" met startPositionTicks, alleen-toetsenbord, 404 (kind/stock) zonder
-           ingang, geforceerde fouten in ingang en editor, en 360/390/768/1440 px zonder horizontale overloop.
+           501 = uit-tekst zonder vertaalknop, taak volgen en stoppen bij sluiten, feedback één keer, Herstel zet de
+           vorige revisie terug (niet bij revisie 1), editor met paginering, drie wijzigingen = nieuwe revisie, 412
+           houdt de wijzigingen, sluiten met onopgeslagen wijzigingen vraagt bevestiging, >42 tekens gemarkeerd,
+           woordenlijst pas na bevestiging, "Speel vanaf hier" met startPositionTicks, alleen-toetsenbord, 404
+           (kind/stock) zonder ingang, geforceerde fouten in ingang en editor, en 360/390/768/1440 px zonder
+           horizontale overloop.
   afwezig  stock-server of plugin zonder module (404): geen ingang en geen fout van de paginacode.
 """
 
@@ -40,18 +44,24 @@ def cue(n: int) -> dict:
 
 
 class Mocks:
-    """Stateful simulatie van module Subtitles (routes 1-3 en 6-10). `mode` kiest het antwoord van route 1."""
+    """
+    Stateful simulatie van module Subtitles (routes 1-3 en 6-10). `mode` kiest het antwoord van route 1; `review_status`
+    en `revision` de begintoestand van de te beoordelen vertaling.
+    """
 
-    def __init__(self, item_id: str, mode: str = "beheer") -> None:
+    def __init__(self, item_id: str, mode: str = "beheer", review_status: str = "te_beoordelen", revision: int = 1) -> None:
         self.item_id = item_id.replace("-", "").lower()
         self.mode = mode
-        self.revision = 1
+        self.revision = revision
+        self.version = 1
+        self.review_status = review_status
         self.job_status = 202
         self.patch_force_412 = False
+        self.votes: dict[str, str] = {}
         self.requests: list[tuple[str, str, dict, str]] = []
 
     def etag(self) -> str:
-        return f'"r{self.revision}-v1"'
+        return f'"r{self.revision}-v{self.version}"'
 
     def count(self, method: str, part: str) -> int:
         return sum(1 for m, u, _h, _b in self.requests if m == method and part in u)
@@ -62,14 +72,38 @@ class Mocks:
     def status(self) -> dict:
         rights = self.mode == "beheer"
         return {"item_id": self.item_id, "nl_status": "te_beoordelen", "reason_nl": f"Wacht op jou {XSS}", "wait_until": None,
-                "tracks": [{"track_key": "s1", "stream_index": 2, "kind": "tekst", "language": "en", "origin": "extern_media",
+                "tracks": [{"track_key": "s1", "stream_index": 2, "kind": "text", "language": "en", "origin": "extern_media",
                             "flags": [], "source_score": 0.9, "sync_verdict": "geaccepteerd"}],
                 "translations": [
-                    {"translation_id": TR_REVIEW, "status": "te_beoordelen", "source_language": "en", "revision": self.revision,
+                    {"translation_id": TR_REVIEW, "status": self.review_status, "source_language": "en", "revision": self.revision,
                      "quality_score": 0.8, "published_track_key": None, "etag": self.etag()},
                     {"translation_id": TR_PUBLISHED, "status": "gepubliceerd", "source_language": "en", "revision": 3,
                      "quality_score": 0.95, "published_track_key": "jl1", "etag": '"r3-v1"'}],
                 "engine": "klaar", "permissions": {"can_request": rights, "can_edit": rights}}
+
+    def review(self, route, req) -> None:
+        """Route 8 zoals `BeoordelingController.Beoordeel`: If-Match, `revision`; `restore` zet een eerdere revisie terug."""
+        body = json.loads(req.post_data or "{}")
+        decision, revision = body.get("decision"), body.get("revision")
+        if decision not in ("approve", "reject", "hide", "restore") or (decision == "restore" and not isinstance(revision, int)):
+            return self._json(route, {"code": "validation_error", "details": {"fouten": [{"veld": "decision", "code": "enum"}]}}, 422)
+        if not req.headers.get("if-match"):
+            return self._json(route, {"code": "precondition_required"}, 428)
+        if req.headers.get("if-match") != self.etag():
+            return self._json(route, {"code": "precondition_failed", "details": {"huidige_etag": self.etag()}}, 412)
+        if decision == "restore":
+            # Alleen een eerdere revisie (1 .. huidige - 1); de huidige of een onbekende geeft 404.
+            if revision < 1 or revision >= self.revision:
+                return self._json(route, {"code": "not_found"}, 404)
+            self.revision += 1
+            self.review_status = "te_beoordelen"
+        else:
+            if revision is not None and revision != self.revision:
+                return self._json(route, {"code": "conflict", "details": {"reason": "revision_conflict"}}, 409)
+            self.review_status = {"approve": "gepubliceerd", "reject": "afgekeurd", "hide": "verborgen"}[decision]
+            self.version += 1
+        return self._json(route, {"translation_id": TR_REVIEW, "status": self.review_status, "revision": self.revision,
+                                  "etag": self.etag()}, headers={"ETag": self.etag()})
 
     @staticmethod
     def _json(route, body: Any, status: int = 200, headers: dict | None = None) -> None:
@@ -89,7 +123,8 @@ class Mocks:
                 return self._json(route, {"code": "capability_unavailable", "message": "uit"}, 501)
             return self._json(route, {"job_id": "11111111-2222-4333-8444-555555555555", "status": "queued", "position": 1}, 202)
         if "/jobs/" in path:
-            return self._json(route, {"job_id": path.rsplit("/", 1)[1], "status": "queued", "phase": "wachtrij", "progress": 0.25})
+            # Contract: `queued` met voortgang 0 tot `done`; phase is translate of qc.
+            return self._json(route, {"job_id": path.rsplit("/", 1)[1], "status": "queued", "phase": "translate", "progress": 0})
         if "/translations/" in path and path.endswith("/cues") and req.method == "GET":
             query = dict(p.split("=", 1) for p in url.split("?", 1)[1].split("&")) if "?" in url else {}
             start, limit = int(query.get("cursor", "0")), int(query.get("limit", "200"))
@@ -98,15 +133,23 @@ class Mocks:
             return self._json(route, {"revision": self.revision, "items": items, "next_cursor": nxt, "etag": self.etag()},
                               headers={"ETag": self.etag()})
         if "/translations/" in path and path.endswith("/cues") and req.method == "PATCH":
+            if not req.headers.get("if-match"):
+                return self._json(route, {"code": "precondition_required"}, 428)
             if self.patch_force_412 or req.headers.get("if-match") != self.etag():
                 return self._json(route, {"code": "precondition_failed", "details": {"huidige_etag": '"r9-v1"'}}, 412)
             self.revision += 1
+            self.review_status = "te_beoordelen"
             return self._json(route, {"translation_id": TR_REVIEW, "status": "te_beoordelen", "revision": self.revision,
                                       "quality_score": 0.91, "etag": self.etag(), "qc": {"score": 0.91, "blockers": []}})
-        if path.endswith("/review"):
-            return self._json(route, {"translation_id": TR_REVIEW, "status": "gepubliceerd", "revision": self.revision, "etag": self.etag()})
-        if path.endswith("/feedback"):
-            return self._json(route, {"ok": True}, 202)
+        if path.endswith(f"/translations/{TR_REVIEW}/review") and req.method == "POST":
+            return self.review(route, req)
+        if path.endswith("/feedback") and req.method == "POST":
+            tid = path.split("/translations/")[1].split("/")[0]
+            if tid != TR_PUBLISHED and not (tid == TR_REVIEW and self.review_status == "gepubliceerd"):
+                return self._json(route, {"code": "conflict", "details": {"reason": "not_published"}}, 409)
+            # Eén stem per gebruiker (de proef kent één gebruiker); een nieuwe vervangt de oude.
+            self.votes[tid] = json.loads(req.post_data or "{}").get("rating", "")
+            return self._json(route, {"votes": {"goed": int(self.votes[tid] == "goed"), "slecht": int(self.votes[tid] == "slecht")}})
         if "/glossary/" in path:
             if req.method == "PUT":
                 return self._json(route, {"scope": "server", "scope_id": "default", "terms": [], "suggestions": [],
@@ -189,6 +232,11 @@ def wait_saved(page) -> None:
                            timeout=15000)
 
 
+def review_detail(review: list[tuple[dict, dict]]) -> str:
+    """Alleen body, If-Match en of er een Idempotency-Key was: nooit de volledige koppen (Authorization)."""
+    return str([(b, h.get("if-match"), bool(h.get("idempotency-key"))) for h, b in review])
+
+
 def pick(page, selector: str, index: int):
     return page.locator(selector).nth(index)
 
@@ -202,7 +250,7 @@ def ondertitels_phase(base: str, args, report, creds: dict, ids: dict, layout: s
         browser = pw.chromium.launch(**launch)
         try:
             steps = (afwezig,) if args.ondertitels == "afwezig" else (
-                dialoog, editor, rechten, uit_501, kind_404, toetsenbord, breedtes, fout_ingang, fout_editor)
+                dialoog, herstel, editor, rechten, uit_501, kind_404, toetsenbord, breedtes, fout_ingang, fout_editor)
             for step in steps:
                 try:
                     step(browser, base, creds, ids, layout, tag, report)
@@ -248,22 +296,27 @@ def dialoog(browser, base, creds, ids, layout, tag, report) -> None:
         buttons = {name: s.count(f"{DIALOG} {sel}") for name, sel in (
             ("vertaal", ".jlSubTranslate"), ("sync", ".jlSubSync"), ("corrigeer", ".jlSubCorrect"),
             ("goedkeuren", ".jlSubReview-approve"), ("afkeuren", ".jlSubReview-reject"), ("verberg", ".jlSubReview-hide"))}
-        report.add(f"{tag} W2: knoppen met rechten zichtbaar", all(buttons.values()), f"{buttons}")
+        no_restore = s.count(f"{DIALOG} .jlSubReview-restore") == 0
+        report.add(f"{tag} W2: knoppen met rechten zichtbaar; geen Herstel bij revisie 1", all(buttons.values()) and no_restore,
+                   f"{buttons}, herstel {not no_restore}")
         page.locator(f"{DIALOG} .jlSubReview-approve").first.click()
         page.wait_for_timeout(1500)
         review = mocks.bodies("POST", "/review")
         ok = len(review) == 1 and review[0][1].get("decision") == "approve" and review[0][0].get("if-match") == '"r1-v1"' \
             and bool(review[0][0].get("idempotency-key"))
-        report.add(f"{tag} W2: Goedkeuren = POST review met If-Match en Idempotency-Key", ok, f"{review}")
+        report.add(f"{tag} W2: Goedkeuren = POST review met If-Match en Idempotency-Key", ok, review_detail(review))
         page.locator(f"{DIALOG} .jlSubFeedbackGood").first.click()
         # Nog twee klikken direct op de knoppen (uitgeschakeld of weg): er mag geen tweede verzoek volgen.
-        page.evaluate("() => document.querySelectorAll('.jlSubtitlesDialog .jlSubFeedback button').forEach(b => b.click())")
+        page.evaluate("() => document.querySelector('.jlSubtitlesDialog .jlSubFeedback').querySelectorAll('button').forEach(b => b.click())")
         page.wait_for_timeout(1000)
-        report.add(f"{tag} W2: 'Klopt deze vertaling?' één keer verstuurd met Idempotency-Key",
-                   mocks.count("POST", "/feedback") == 1 and bool(mocks.bodies("POST", "/feedback")[0][0].get("idempotency-key")),
-                   f"verzoeken {mocks.count('POST', '/feedback')}")
+        thanks = s.count(f"{DIALOG} .jlSubFeedbackThanks")
+        report.add(f"{tag} W2: 'Klopt deze vertaling?' één keer verstuurd met Idempotency-Key (200 met votes)",
+                   mocks.count("POST", "/feedback") == 1 and bool(mocks.bodies("POST", "/feedback")[0][0].get("idempotency-key"))
+                   and thanks >= 1, f"verzoeken {mocks.count('POST', '/feedback')}, bedankt {thanks}")
         page.locator(f"{DIALOG} .jlSubTranslate").first.click()
-        page.locator(f"{DIALOG} .jlSubProgress").wait_for(timeout=15000)
+        # Contract: de taak blijft `queued` met voortgang 0 tot `done`: de wachtrijtekst, geen "0%".
+        page.wait_for_function("() => /begint zodra/.test((document.querySelector('.jlSubtitlesDialog .jlSubJob') || {}).textContent || '')",
+                               timeout=15000)
         polls_open = mocks.count("GET", "/jobs/")
         page.keyboard.press("Escape")
         page.wait_for_timeout(500)
@@ -353,7 +406,40 @@ def editor(browser, base, creds, ids, layout, tag, report) -> None:
         report.add(f"{tag} W3 (e): woordenlijstvoorstel zonder bevestiging niet verstuurd; met bevestiging PUT met If-Match",
                    no_put == 0 and len(puts) == 1 and puts[0][0].get("if-match") == '"g3"'
                    and any(t["source"] == "Hogwarts" for t in puts[0][1].get("terms", [])), f"zonder {no_put}, met {len(puts)}")
+        # Sluiten met onopgeslagen wijzigingen (de 412-wijziging staat nog): eerst bevestigen in de dialoog.
+        page.locator(f"{EDITOR} .jlSubText").nth(3).focus()
+        page.keyboard.press("Escape")
+        page.locator(f"{EDITOR} .jlSubCloseConfirm").wait_for(timeout=5000)
+        asked = s.count(EDITOR) == 1 and "jlSubCloseKeep" in page.evaluate(ACTIVE)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+        kept = s.count(f"{EDITOR} .jlSubCloseConfirm") == 0 and page.locator(f"{EDITOR} .jlSubText").nth(3).input_value() == "Mijn lokale wijziging"
+        page.locator(f"{EDITOR} .jlSubClose").click()
+        page.locator(f"{EDITOR} .jlSubCloseDiscard").click()
+        page.wait_for_timeout(800)
+        report.add(f"{tag} W3: sluiten met onopgeslagen wijzigingen vraagt bevestiging (Verder bewerken / Sluiten en weggooien)",
+                   asked and kept and s.count(EDITOR) == 0 and s.count(DIALOG) == 1,
+                   f"gevraagd {asked}, behouden {kept}, editors {s.count(EDITOR)}")
         console_report(s, report, tag, "W3")
+    finally:
+        s.close()
+
+
+def herstel(browser, base, creds, ids, layout, tag, report) -> None:
+    mocks = Mocks(ids["item_id"], review_status="verborgen", revision=2)
+    s = Session(browser, base, creds, ids, layout, mocks)
+    page = s.page
+    try:
+        s.details()
+        s.open_dialog()
+        page.locator(f"{DIALOG} .jlSubReview-restore").first.click()
+        page.locator(f"{DIALOG} .jlSubDone").wait_for(timeout=15000)
+        review = mocks.bodies("POST", "/review")
+        ok = len(review) == 1 and review[0][1] == {"decision": "restore", "revision": 1} and review[0][0].get("if-match") == '"r2-v1"' \
+            and mocks.revision == 3 and s.count(f"{DIALOG} .jlSubError") == 0
+        report.add(f"{tag} W2: Herstel zet de vorige revisie terug (restore revisie 1 bij revisie 2, If-Match)", ok,
+                   f"{review_detail(review)}, revisie nu {mocks.revision}")
+        console_report(s, report, tag, "W2 herstel")
     finally:
         s.close()
 
@@ -466,7 +552,7 @@ def toetsenbord(browser, base, creds, ids, layout, tag, report) -> None:
         except Exception:  # noqa: BLE001 - diagnose in het rapport
             report.add(f"{tag} W3 (f): alleen toetsenbord", False,
                        f"niet opgeslagen: tekst {to_text} {text_trail[:25]}, opslaan {to_save}, focus {page.evaluate(ACTIVE)!r}, "
-                       f"status {s.text(f'{EDITOR} .jlSubEditorStatus')!r}, PATCH {mocks.bodies('PATCH', '/cues')}")
+                       f"status {s.text(f'{EDITOR} .jlSubEditorStatus')!r}, PATCH {[b for _h, b in mocks.bodies('PATCH', '/cues')]}")
             return
         trapped = []
         for _ in range(20):

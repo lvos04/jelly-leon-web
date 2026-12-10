@@ -23,7 +23,13 @@ export interface SubDialog {
     dlg: HTMLElement;
     body: HTMLElement;
     footer: HTMLElement;
+    /** Sluit direct, zonder de sluitbewaking. */
     close: () => void;
+    /**
+     * Sluitbewaking voor Escape en de sluitknop: geeft `fn` `false`, dan blijft de dialoog open (de afnemer vraagt zelf
+     * bevestiging en roept daarna `close`).
+     */
+    setCloseGuard: (fn: () => boolean) => void;
     /** Wordt waar zodra de dialoog sluit (ook via terug in de browser). */
     isClosed: () => boolean;
     onClose: (fn: () => void) => void;
@@ -166,9 +172,14 @@ export function openSubDialog(title: string, className: string, wide = false, re
         markClosed();
         if (dlg.isConnected) dialogHelper.close(dlg);
     };
-    close.addEventListener('click', closeDialog);
-    trapFocus(dlg, closeDialog);
-    listeners.push(recoverFocus(dlg, closeDialog));
+    let guard: (() => boolean) | null = null;
+    const requestClose = () => {
+        if (!closed && guard && !guard()) return;
+        closeDialog();
+    };
+    close.addEventListener('click', requestClose);
+    trapFocus(dlg, requestClose);
+    listeners.push(recoverFocus(dlg, requestClose));
     dialogHelper.open(dlg).catch(() => undefined);
     // Begin bij de sluitknop: een schermlezer leest daarna de titel (aria-labelledby).
     setTimeout(() => close.focus(), 0);
@@ -177,6 +188,9 @@ export function openSubDialog(title: string, className: string, wide = false, re
         body,
         footer,
         close: closeDialog,
+        setCloseGuard: fn => {
+            guard = fn;
+        },
         isClosed: () => closed,
         onClose: fn => listeners.push(fn)
     };

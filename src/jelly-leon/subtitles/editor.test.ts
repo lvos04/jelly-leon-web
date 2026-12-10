@@ -305,6 +305,92 @@ describe('Jelly Leon: correctie-editor (W3)', () => {
         expect(document.querySelector('.jlSubtitlesDialog .jlSubReview-approve')).not.toBeNull();
     });
 
+    it.each([
+        [ 'Escape', () => document.querySelector('.jlSubEditor')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) ],
+        [ 'sluitknop', () => click('.jlSubEditor .jlSubClose') ]
+    ])('should ask in the dialog before closing with unsaved changes (%s), never with window.confirm', async (_naam, closeAction) => {
+        const confirmSpy = vi.spyOn(window, 'confirm');
+        const { ctx } = setup();
+        const editor = await openEditor(ctx, SUMMARY) as CueEditor;
+        type(areas()[0], 'Nog niet opgeslagen');
+        areas()[0].focus();
+        closeAction();
+        expect(document.querySelector('.jlSubEditor')).not.toBeNull();
+        expect(editor.dialog.isClosed()).toBe(false);
+        const box = document.querySelector('.jlSubEditor .jlSubCloseConfirm');
+        expect(box?.getAttribute('role')).toBe('group');
+        expect(box?.querySelector('.jlSubConfirmText')?.textContent).toBe('Je hebt wijzigingen die nog niet zijn opgeslagen. Wil je de editor sluiten en ze weggooien?');
+        expect(Array.from(box?.querySelectorAll('button') ?? [], b => b.textContent)).toEqual([ 'Verder bewerken', 'Sluiten en weggooien' ]);
+        expect(document.activeElement?.classList.contains('jlSubCloseKeep')).toBe(true);
+        // Verder bewerken: de wijziging blijft, de focus gaat terug naar het tekstvak.
+        click('.jlSubCloseKeep');
+        expect(document.querySelector('.jlSubCloseConfirm')).toBeNull();
+        expect(document.activeElement).toBe(areas()[0]);
+        expect(areas()[0].value).toBe('Nog niet opgeslagen');
+        // Opnieuw sluiten en nu weggooien.
+        closeAction();
+        click('.jlSubCloseDiscard');
+        expect(editor.dialog.isClosed()).toBe(true);
+        expect(document.querySelector('.jlSubEditor')).toBeNull();
+        expect(confirmSpy).not.toHaveBeenCalled();
+    });
+
+    it('should close at once without unsaved changes', async () => {
+        const { ctx } = setup();
+        const editor = await openEditor(ctx, SUMMARY) as CueEditor;
+        click('.jlSubEditor .jlSubClose');
+        expect(editor.dialog.isClosed()).toBe(true);
+        expect(document.querySelector('.jlSubCloseConfirm')).toBeNull();
+    });
+
+    it('should reload the glossary as well when the user reloads after a 412 on the glossary', async () => {
+        const { ctx, calls } = setup({ putStatus: 412 });
+        await openEditor(ctx, SUMMARY);
+        document.querySelectorAll<HTMLInputElement>('.jlSubSuggestion')[0].checked = true;
+        click('.jlSubGlossaryApply');
+        click('.jlSubGlossaryYes');
+        await flush();
+        expect(document.querySelector('.jlSubGlossaryConfirm .jlSubError')?.textContent).toBe(CONFLICT_412_TEXT);
+        const before = calls.filter(c => c.type === 'GET' && c.url?.includes('/glossary/')).length;
+        type(areas()[0], 'weg');
+        click('.jlSubDiscard');
+        await flush();
+        expect(calls.filter(c => c.type === 'GET' && c.url?.includes('/glossary/'))).toHaveLength(before + 1);
+        expect(document.querySelector('.jlSubGlossaryConfirm .jlSubError')).toBeNull();
+    });
+
+    it('should ignore an older page answer that arrives after a newer one', async () => {
+        const { ctx } = setup();
+        const waiting: { cursor: string, release: () => void }[] = [];
+        const fetch = ctx.apiClient.fetch.bind(ctx.apiClient);
+        await openEditor(ctx, SUMMARY);
+        click('.jlSubNext');
+        await flush();
+        vi.spyOn(ctx.apiClient, 'fetch').mockImplementation(((call: FakeCall) => {
+            const cursor = new URLSearchParams(call.url?.split('?')[1] ?? '').get('cursor') ?? '0';
+            return new Promise(resolve => waiting.push({ cursor, release: () => resolve(fetch(call as never)) }));
+        }) as never);
+        click('.jlSubNext');
+        await flush();
+        click('.jlSubPrev');
+        await flush();
+        // Snel Volgende (pagina 3) en dan Vorige (pagina 2); het antwoord voor pagina 3 komt als laatste binnen.
+        expect(waiting.map(w => w.cursor)).toEqual([ '100', '50' ]);
+        waiting[1].release();
+        await flush();
+        waiting[0].release();
+        await flush();
+        expect(document.querySelector('.jlSubCue')?.getAttribute('data-cue')).toBe('c0051');
+        expect(areas()).toHaveLength(50);
+        expect(document.querySelector('.jlSubPageInfo')?.textContent).toBe('Pagina 2 (cues 51–100)');
+    });
+
+    it('should limit a cue text to 500 characters like the server', async () => {
+        const { ctx } = setup();
+        await openEditor(ctx, SUMMARY);
+        expect(areas()[0].maxLength).toBe(500);
+    });
+
     it('should close a half-built editor when building it throws', () => {
         const { ctx } = setup();
         const original = HTMLElement.prototype.append;

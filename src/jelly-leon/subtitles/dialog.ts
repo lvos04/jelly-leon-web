@@ -37,9 +37,12 @@ export interface SubContext {
 
 type Decision = 'approve' | 'reject' | 'hide' | 'restore';
 
-/** Welke beoordelingen bij een status horen; een onbekende status krijgt er geen. */
+/**
+ * Welke beoordelingen bij een status horen; een onbekende status krijgt er geen. `restore` zet de vorige revisie terug als nieuwe
+ * revisie (contract route 8: de huidige revisie geeft 404) en verschijnt dus alleen vanaf revisie 2.
+ */
 const DECISIONS: Readonly<Record<string, readonly Decision[]>> = {
-    te_beoordelen: [ 'approve', 'reject', 'hide' ],
+    te_beoordelen: [ 'approve', 'reject', 'hide', 'restore' ],
     opnieuw_controleren: [ 'approve', 'reject', 'hide' ],
     gepubliceerd: [ 'reject', 'hide' ],
     verborgen: [ 'restore' ],
@@ -192,7 +195,8 @@ export class SubtitlesDialog {
             element('span', `jlSubBadge ${toneClass(info.tone)}`, info.text),
             element('span', 'jlSubMeta', ` ${String(t.source_language ?? '')} → nl · ${S.revision} ${String(t.revision ?? '?')} · ${quality}`)
         );
-        const decisions = DECISIONS[String(t.status)] ?? [];
+        const hasPrevious = typeof t.revision === 'number' && t.revision >= 2;
+        const decisions = (DECISIONS[String(t.status)] ?? []).filter(d => d !== 'restore' || hasPrevious);
         if (canEdit) {
             const buttons = element('div', 'jlSubRowActions');
             buttons.appendChild(button(S.correct, 'raised jlSubCorrect', safe(row, () => this.correct(row, t))));
@@ -256,7 +260,7 @@ export class SubtitlesDialog {
     private async review(row: HTMLElement, btn: HTMLButtonElement, t: SubTranslationSummary, decision: Decision): Promise<void> {
         btn.disabled = true;
         try {
-            await review(this.ctx.apiClient, t.translation_id, t.etag, decision, decision === 'restore' ? t.revision : undefined);
+            await review(this.ctx.apiClient, t.translation_id, t.etag, decision, decision === 'restore' ? Number(t.revision) - 1 : undefined);
             if (this.closed) return;
             await this.load();
             if (!this.closed) message(this.main, 'jlSubDone', S.reviewDone);
@@ -327,7 +331,7 @@ export class SubtitlesDialog {
             const suffix = typeof code === 'string' && /^[\w.:-]{1,60}$/.test(code) ? ` ${S.jobCode} ${code}` : '';
             message(this.jobArea, 'jlSubJobText', `${S.jobFailed}${suffix}`, true);
         } else {
-            this.showProgress(state.progress);
+            this.showProgress(state.status, state.progress);
             this.track(jobId);
         }
     }
@@ -341,8 +345,13 @@ export class SubtitlesDialog {
         this.track(jobId, Math.max(JOB_POLL_MS, retry));
     }
 
-    private showProgress(progress: unknown): void {
+    private showProgress(status: unknown, progress: unknown): void {
         const pct = typeof progress === 'number' && Number.isFinite(progress) ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : 0;
+        if (status === 'queued' && pct === 0) {
+            // De server houdt `queued` met voortgang 0 tot `done`: dan de wachtrijtekst, geen "0%".
+            message(this.jobArea, 'jlSubJobText', S.jobWaiting);
+            return;
+        }
         message(this.jobArea, 'jlSubJobText', `${S.jobRunning} ${pct}%`);
         const bar = element('progress', 'jlSubProgress');
         bar.max = 100;

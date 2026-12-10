@@ -43,6 +43,7 @@
     .jlSubEditorTools,
     .jlSubOffset,
     .jlSubPager,
+    .jlSubCloseConfirm,
     .jlSubFooter {
         display: flex;
         flex-wrap: wrap;
@@ -57,6 +58,18 @@
         flex-shrink: 0;
         justify-content: flex-start;
         padding: 0.5em 1em;
+    }
+
+    // Bevestiging bij sluiten met onopgeslagen wijzigingen (editor): opvallend, met tekst als drager.
+    .jlSubCloseConfirm {
+        padding: 0.6em 0.8em;
+        border-left: 0.35em solid #f9a825;
+        background: rgba(249, 168, 37, 0.15);
+
+        .jlSubConfirmText {
+            flex-basis: 100%;
+            margin: 0;
+        }
     }
 
     .jlSubTranslation {

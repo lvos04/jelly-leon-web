@@ -25,6 +25,8 @@ import { button, element, errorText, message, openSubDialog, respectRetryAfter, 
 export const MAX_LINE_CHARS = 42;
 export const MAX_LINES = 2;
 export const MAX_CPS = 17;
+/** De server staat hooguit 500 tekens per cue toe. */
+export const MAX_CUE_CHARS = 500;
 export const OFFSET_STEP_MS = 100;
 export const MAX_OFFSET_MS = 600000;
 const TICKS_PER_MS = 10000;
@@ -74,6 +76,9 @@ export class CueEditor {
     private offsetMs = 0;
     private saveKey: { payload: string, key: string } | null = null;
     private glossary: SubGlossary | null = null;
+    /** Volgnummer van het laatste paginaverzoek: een later binnenkomend ouder antwoord wordt genegeerd. */
+    private pageSeq = 0;
+    private closeConfirm: HTMLElement | null = null;
 
     private readonly status: HTMLElement;
     private readonly tbody: HTMLTableSectionElement;
@@ -152,6 +157,7 @@ export class CueEditor {
             this.reloadBtn.hidden = true;
             this.dialog.footer.append(this.saveBtn, this.discardBtn, this.reloadBtn);
             this.updateSaveState();
+            this.dialog.setCloseGuard(() => this.guardClose());
         } catch (error) {
             // Foutgrens: een half opgebouwde editor gaat dicht; de aanroeper (W2) toont een melding.
             this.dialog.close();
@@ -161,6 +167,32 @@ export class CueEditor {
 
     private get closed(): boolean {
         return this.dialog.isClosed();
+    }
+
+    /**
+     * Escape of de sluitknop met onopgeslagen wijzigingen: eerst een bevestiging in de dialoog (geen `window.confirm`).
+     * Geeft `true` als sluiten nu mag.
+     */
+    private guardClose(): boolean {
+        if (!this.dirty) return true;
+        const back = document.activeElement as HTMLElement | null;
+        this.closeConfirm?.remove();
+        const box = element('div', 'jlSubCloseConfirm');
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', S.closeConfirm);
+        const keep = button(S.closeKeepEditing, 'raised button-submit jlSubCloseKeep', () => {
+            box.remove();
+            this.closeConfirm = null;
+            (back && back !== document.body && this.dialog.dlg.contains(back) ? back : this.saveBtn).focus();
+        });
+        const discard = button(S.closeDiscard, 'raised jlSubCloseDiscard', () => this.dialog.close());
+        const text = element('p', 'jlSubConfirmText', S.closeConfirm);
+        text.setAttribute('role', 'alert');
+        box.append(text, keep, discard);
+        this.dialog.body.insertBefore(box, this.dialog.body.firstChild);
+        this.closeConfirm = box;
+        keep.focus();
+        return false;
     }
 
     private checkbox(parent: HTMLElement, text: string, className: string): HTMLInputElement {
@@ -198,10 +230,11 @@ export class CueEditor {
     }
 
     private async loadPage(): Promise<void> {
+        const seq = ++this.pageSeq;
         message(this.status, 'jlSubLoading', S.loading);
         try {
             const page = await getCues(this.ctx.apiClient, this.translationId, this.cursors[this.pageIndex] ?? null, CUE_PAGE_LIMIT);
-            if (this.closed) return;
+            if (this.closed || seq !== this.pageSeq) return;
             this.page = page;
             if (this.etag === null) {
                 this.etag = page.etag;
@@ -214,7 +247,7 @@ export class CueEditor {
             message(this.status, 'jlSubLoading', '');
             this.renderRows();
         } catch (error) {
-            if (this.closed) return;
+            if (this.closed || seq !== this.pageSeq) return;
             message(this.status, 'jlSubLoading', '');
             message(this.status, 'jlSubError', errorText(error), true);
         }
@@ -265,6 +298,7 @@ export class CueEditor {
         const dutch = cell(S.colDutch, 'jlSubDutch');
         const area = element('textarea', 'jlSubText');
         area.rows = 2;
+        area.maxLength = MAX_CUE_CHARS;
         const edit = this.edits.get(cue.cue_id);
         area.value = edit ? edit.text : String(cue.text ?? '');
         area.setAttribute('aria-label', `${S.dutchLabel} ${String(cue.cue_id)} (${time})`);
@@ -372,7 +406,7 @@ export class CueEditor {
         return `${S.savedRevision} ${String(result.revision)}. ${S.qcScore} ${pct}, ${S.qcBlockers} ${blockers}.`;
     }
 
-    /** Gooit de lokale wijzigingen weg en laadt de huidige stand van de server. */
+    /** Gooit de lokale wijzigingen weg en laadt de huidige stand van de server (cues en woordenlijst). */
     async reload(): Promise<void> {
         this.edits.clear();
         this.setOffset(0);
@@ -383,8 +417,10 @@ export class CueEditor {
         this.reloadBtn.hidden = true;
         message(this.status, 'jlSubError', '');
         message(this.status, 'jlSubSaved', '');
+        this.closeConfirm?.remove();
+        this.closeConfirm = null;
         this.updateSaveState();
-        await this.loadPage();
+        await Promise.all([ this.loadPage(), this.loadGlossary() ]);
     }
 
     private async loadGlossary(): Promise<void> {

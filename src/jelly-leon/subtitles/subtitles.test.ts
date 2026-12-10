@@ -144,6 +144,19 @@ describe('Jelly Leon: ingang "Ondertitels (Jelly Leon)" op de itempagina (W2)', 
         expect(page.querySelector('.btnPlay')).not.toBeNull();
         expect(page.querySelectorAll(`.${ENTRY_CLASS}`)).toHaveLength(0);
     });
+
+    it('should still add the subtitles entry when the quality label throws (d, other direction)', async () => {
+        const page = detailPage();
+        vi.mocked(itemQualityLabel).mockImplementationOnce(() => {
+            throw new TypeError('geforceerd');
+        });
+        const { apiClient } = api();
+        const hookCtx = { page, item: { Id: ITEM }, apiClient };
+        await expect(jlHook('itemdetails.reload', hookCtx)).resolves.toBeUndefined();
+        expect(itemQualityLabel).toHaveBeenCalledWith(hookCtx);
+        expect(page.querySelector('.btnPlay')).not.toBeNull();
+        expect(page.querySelectorAll(`.${ENTRY_CLASS}`)).toHaveLength(1);
+    });
 });
 
 describe('Jelly Leon: dialoog "Ondertitels (Jelly Leon)" (W2)', () => {
@@ -238,7 +251,8 @@ describe('Jelly Leon: dialoog "Ondertitels (Jelly Leon)" (W2)', () => {
             if (c.type === 'POST' && c.url?.endsWith(`/items/${ITEM}/jobs`)) return response(202, { job_id: '11111111-2222-4333-8444-555555555555', status: 'queued', position: 2, links: { job: 'x' } });
             if (c.url?.includes('/jobs/')) {
                 polls += 1;
-                return response(200, polls < 2 ?
+                if (polls === 1) return response(200, { job_id: 'x', status: 'queued', phase: 'translate', progress: 0 });
+                return response(200, polls < 3 ?
                     { job_id: 'x', status: 'queued', phase: 'translate', progress: 0.4 } :
                     { job_id: 'x', status: 'done', phase: 'qc', progress: 1 });
             }
@@ -255,11 +269,15 @@ describe('Jelly Leon: dialoog "Ondertitels (Jelly Leon)" (W2)', () => {
         await vi.advanceTimersByTimeAsync(JOB_POLL_MS - 1);
         expect(polls).toBe(0);
         await vi.advanceTimersByTimeAsync(1);
+        // In de wachtrij met voortgang 0: de wachtrijtekst, geen "0%".
+        expect(q('.jlSubJob')?.textContent).toBe('De vertaling staat in de wachtrij en begint zodra de server eraan toe is.');
+        expect(q('.jlSubProgress')).toBeNull();
+        await vi.advanceTimersByTimeAsync(JOB_POLL_MS);
         expect(q('.jlSubJob')?.textContent).toContain('40%');
         await vi.advanceTimersByTimeAsync(JOB_POLL_MS);
-        expect(polls).toBe(2);
+        expect(polls).toBe(3);
         await vi.advanceTimersByTimeAsync(JOB_POLL_MS * 4);
-        expect(polls).toBe(2);
+        expect(polls).toBe(3);
     });
 
     it('should stop polling the job when the dialog closes: no requests after closing (g)', async () => {
@@ -332,7 +350,7 @@ describe('Jelly Leon: dialoog "Ondertitels (Jelly Leon)" (W2)', () => {
         expect(dialogText()).toContain('Goedkeuren publiceert de vertaling direct');
     });
 
-    it('should offer Herstel for a hidden translation and send the revision', async () => {
+    it('should offer Herstel from revision 2 and send the previous revision (contract: restore of the current one is 404)', async () => {
         const { apiClient, calls } = api(c => (c.url?.endsWith('/review') ? response(200, {}) : undefined),
             status({ translations: [ { translation_id: TR, status: 'verborgen', source_language: 'en', revision: 3, quality_score: 0.7, published_track_key: null, etag: '"r3-v5"' } ] }));
         openSubtitlesDialog(ctx(apiClient));
@@ -340,7 +358,24 @@ describe('Jelly Leon: dialoog "Ondertitels (Jelly Leon)" (W2)', () => {
         expect(Array.from(document.querySelectorAll('.jlSubReview'), b => b.textContent)).toEqual([ 'Herstel' ]);
         q<HTMLButtonElement>('.jlSubReview-restore')?.click();
         await flush();
-        expect(JSON.parse(calls.find(c => c.url?.endsWith('/review'))?.data ?? '{}')).toEqual({ decision: 'restore', revision: 3 });
+        const post = calls.find(c => c.url?.endsWith('/review'));
+        expect(JSON.parse(post?.data ?? '{}')).toEqual({ decision: 'restore', revision: 2 });
+        expect(post?.headers?.['If-Match']).toBe('"r3-v5"');
+    });
+
+    it.each([ 'verborgen', 'afgekeurd', 'te_beoordelen' ])('should not offer Herstel at revision 1 and offer it at revision 2 (%s)', async state => {
+        for (const [ revision, expected ] of [ [ 1, false ], [ 2, true ] ] as const) {
+            document.body.textContent = '';
+            const { apiClient, calls } = api(c => (c.url?.endsWith('/review') ? response(200, {}) : undefined),
+                status({ translations: [ { translation_id: TR, status: state, source_language: 'en', revision, quality_score: 0.7, published_track_key: null, etag: `"r${revision}-v1"` } ] }));
+            openSubtitlesDialog(ctx(apiClient));
+            await flush();
+            expect(q('.jlSubReview-restore') !== null).toBe(expected);
+            if (!expected) continue;
+            q<HTMLButtonElement>('.jlSubReview-restore')?.click();
+            await flush();
+            expect(JSON.parse(calls.find(c => c.url?.endsWith('/review'))?.data ?? '{}')).toEqual({ decision: 'restore', revision: revision - 1 });
+        }
     });
 
     it.each([
