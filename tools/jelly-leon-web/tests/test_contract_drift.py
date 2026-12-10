@@ -1,4 +1,4 @@
-"""Drifttest van de platformcontract-kopieën (contract 1.3, C1.3-JLW-01) — tools/jelly-leon-web/contract_drift.py.
+"""Drifttest van de platformcontract-kopieën (contract 1.4, C1.4-ALG-01, C1.3-JLW-01) — tools/jelly-leon-web/contract_drift.py.
 
 De eerste test is de echte drifttest op deze repo (draait in CI in de job forkregels); de rest bewijst met een nep-bron
 (tijdelijke git-repo, nep-HTTP) dat elke vorm van drift of een onbereikbare bron als fout wordt gemeld en nooit als
@@ -19,15 +19,17 @@ import pytest
 from conftest import REPO_ROOT, commit_all, init_repo, write
 
 CONTRACT = "docs/platform-v2/PLATFORM_CONTRACTEN.md"
-CONFORMITEIT = "docs/platform-v2/CONTRACT_1.3_CONFORMITEIT.md"
+CONFORMITEIT = "docs/platform-v2/CONTRACT_1.4_CONFORMITEIT.md"
+CONFORMITEIT_13 = "docs/platform-v2/CONTRACT_1.3_CONFORMITEIT.md"
 HISTORIE = "docs/platform-v2/CONTRACT_1.2_CONFORMITEIT.md"
-#: Bron-commit en sha256 van contract 1.3 zoals gemeten bij het overnemen (2026-11-21, aanvulling M1 en M3).
+#: Bron-commit en sha256 van contract 1.4 zoals gemeten bij het overnemen (2026-12-10, Gate P5 G-35).
 #: Een tweede, vaste plek: wie de pin in contract_drift.py stil verandert zonder de kopieën opnieuw te nemen,
 #: laat deze test falen.
-BRON_COMMIT_13 = "d392f5277490ba391c346b4b72e7f7a6d9546bc0"
-SHA256_13 = {
-    CONTRACT: "5dbb601184f58d9f3af0cd76b1b23f516454768ec17ca70b26cfc00ee6631102",
-    CONFORMITEIT: "b5ebba073a8fe8beb715d58e6760feae38e33ad445956d107e64840133dd7924",
+BRON_COMMIT_14 = "59e30bf8adae4b8fb97fca3d98ae234c9efb7a0d"
+SHA256_14 = {
+    CONTRACT: "bdf7c0db1427988625d4f89861c96d92918142ce022102139a6945adb8f96c38",
+    CONFORMITEIT: "416fc2f6312eaa34c5e5d06d9ea2a0ff22ac92cb47759d4d5a35c3f20377bd22",
+    CONFORMITEIT_13: "b5ebba073a8fe8beb715d58e6760feae38e33ad445956d107e64840133dd7924",
     HISTORIE: "634941340afd2d9a55846076ab468ea4aacddb32dd8be6a7b92dd113661d39a4",
 }
 SIBLING_SOURCE = Path(os.environ.get("JLW_CONTRACTBRON", REPO_ROOT.parent / "ai-server-manager"))
@@ -40,8 +42,8 @@ def pins_for(texts: dict[str, bytes]) -> dict[str, str]:
 @pytest.fixture()
 def kopie(tmp_path: Path) -> tuple[Path, dict[str, bytes]]:
     texts = {
-        CONTRACT: "# Platformcontracten\n\nVersie: `contracts 1.3` · test\n".encode(),
-        CONFORMITEIT: "# Conformiteit met contract 1.3 — test\n".encode(),
+        CONTRACT: "# Platformcontracten\n\nVersie: `contracts 1.4` · test\n".encode(),
+        CONFORMITEIT: "# Conformiteit met contract 1.4 — test\n".encode(),
     }
     repo = tmp_path / "kopie"
     for rel, data in texts.items():
@@ -51,18 +53,18 @@ def kopie(tmp_path: Path) -> tuple[Path, dict[str, bytes]]:
 
 
 def test_echte_kopieen_zijn_byte_gelijk_aan_de_vastgezette_bron():
-    """De drifttest zelf: de kopieën in deze repo hebben exact de sha256 van de bron-commit (contract 1.3)."""
+    """De drifttest zelf: de kopieën in deze repo hebben exact de sha256 van de bron-commit (contract 1.4)."""
     assert contract_drift.check_pins(REPO_ROOT) == []
-    assert contract_drift.KOPIEEN == SHA256_13
-    assert contract_drift.BRON_COMMIT == BRON_COMMIT_13
-    assert contract_drift.VERSIEKOP == b"Versie: `contracts 1.3`"
+    assert contract_drift.KOPIEEN == SHA256_14
+    assert contract_drift.BRON_COMMIT == BRON_COMMIT_14
+    assert contract_drift.VERSIEKOP == b"Versie: `contracts 1.4`"
     assert contract_drift.VERSIEKOP in (REPO_ROOT / CONTRACT).read_bytes()
-    assert (REPO_ROOT / CONFORMITEIT).read_bytes().startswith(b"# Conformiteit met contract 1.3")
+    assert (REPO_ROOT / CONFORMITEIT).read_bytes().startswith(b"# Conformiteit met contract 1.4")
 
 
 def test_kopie_noemt_de_punten_voor_deze_repo():
     """C1.3-JLW-01/02 staan in de gekopieerde lijst; de EVIDENCE-regels voor contractpunten verwijzen daarnaar."""
-    text = (REPO_ROOT / CONFORMITEIT).read_text(encoding="utf-8")
+    text = (REPO_ROOT / CONFORMITEIT_13).read_text(encoding="utf-8")
     assert "## 10. jelly-leon-web (web-fork)" in text
     for punt in ("C1.3-JLW-01", "C1.3-JLW-02"):
         assert f"| {punt} |" in text, punt
@@ -97,24 +99,24 @@ def test_ontbrekende_kopie_faalt(kopie):
     repo, texts = kopie
     (repo / CONTRACT).unlink()
     errors = contract_drift.check_pins(repo, pins_for(texts))
-    assert errors and "ontbreekt" in errors[0] and "C1.3-ALG-01" in errors[0]
+    assert errors and "ontbreekt" in errors[0] and "C1.4-ALG-01" in errors[0]
 
 
 def test_ontbrekende_versiekop_faalt(kopie):
     repo, texts = kopie
-    oud = texts[CONTRACT].replace(b"contracts 1.3", b"contracts 1.1")
+    oud = texts[CONTRACT].replace(b"contracts 1.4", b"contracts 1.1")
     (repo / CONTRACT).write_bytes(oud)
     errors = contract_drift.check_pins(repo, pins_for({CONTRACT: oud, CONFORMITEIT: texts[CONFORMITEIT]}))
-    assert errors == ["docs/platform-v2/PLATFORM_CONTRACTEN.md: versiekop Versie: `contracts 1.3` ontbreekt"]
+    assert errors == ["docs/platform-v2/PLATFORM_CONTRACTEN.md: versiekop Versie: `contracts 1.4` ontbreekt"]
 
 
 def test_contract_1_2_als_kopie_faalt_ook_met_kloppende_pin(kopie):
-    """Een (byte-gelijke) 1.2-kopie met een bijgewerkte pin is niet genoeg: deze repo volgt 1.3."""
+    """Een (byte-gelijke) 1.2-kopie met een bijgewerkte pin is niet genoeg: deze repo volgt 1.4."""
     repo, texts = kopie
-    oud = texts[CONTRACT].replace(b"contracts 1.3", b"contracts 1.2")
+    oud = texts[CONTRACT].replace(b"contracts 1.4", b"contracts 1.2")
     (repo / CONTRACT).write_bytes(oud)
     errors = contract_drift.check_pins(repo, pins_for({CONTRACT: oud, CONFORMITEIT: texts[CONFORMITEIT]}))
-    assert errors == ["docs/platform-v2/PLATFORM_CONTRACTEN.md: versiekop Versie: `contracts 1.3` ontbreekt"]
+    assert errors == ["docs/platform-v2/PLATFORM_CONTRACTEN.md: versiekop Versie: `contracts 1.4` ontbreekt"]
 
 
 def test_verkeerde_conformiteitslijst_faalt(kopie):
@@ -123,15 +125,15 @@ def test_verkeerde_conformiteitslijst_faalt(kopie):
     (repo / CONFORMITEIT).write_bytes(andere)
     errors = contract_drift.check_pins(repo, pins_for({CONTRACT: texts[CONTRACT], CONFORMITEIT: andere}))
     assert errors == [
-        "docs/platform-v2/CONTRACT_1.3_CONFORMITEIT.md: begint niet met de kop '# Conformiteit met contract 1.3'"
+        "docs/platform-v2/CONTRACT_1.4_CONFORMITEIT.md: begint niet met de kop '# Conformiteit met contract 1.4'"
     ]
 
 
 def test_pinlijst_zonder_conformiteitslijst_faalt(kopie):
-    """Alleen het contract vastzetten is geen drifttest van beide (C1.3-ALG-01)."""
+    """Alleen het contract vastzetten is geen drifttest van beide (C1.4-ALG-01)."""
     repo, texts = kopie
     errors = contract_drift.check_pins(repo, pins_for({CONTRACT: texts[CONTRACT]}))
-    assert errors == [f"{CONFORMITEIT} staat niet in de pinlijst van de drifttest (contract 1.3 C1.3-ALG-01)"]
+    assert errors == [f"{CONFORMITEIT} staat niet in de pinlijst van de drifttest (contract 1.4 C1.4-ALG-01)"]
 
 
 def test_vergelijking_met_bron_in_git(tmp_path, kopie):
@@ -230,7 +232,7 @@ def test_main_online_bron_niet_zichtbaar_is_omgevingsfout_geen_drift(monkeypatch
     monkeypatch.setattr(contract_drift.time, "sleep", lambda _s: None)
     assert contract_drift.main(["--repo", str(REPO_ROOT), "--online"]) == 3
     out = capsys.readouterr()
-    assert "geen van de 3 bestanden gevonden in lvos04/ai-server-manager op d392f5277" in out.err
+    assert "geen van de 4 bestanden gevonden in lvos04/ai-server-manager op 59e30bf8a" in out.err
     assert "er is niets vergeleken" in out.err and "in orde" not in out.out and "NIET IN ORDE" not in out.err
     # 404 is een antwoord, geen netwerkfout: één verzoek per bestand, geen herhaling.
     assert len(calls) == len(contract_drift.KOPIEEN)

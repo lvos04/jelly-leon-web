@@ -90,7 +90,7 @@ De [Linux-CI](https://git.medialeon.nl/leon/jelly-leon-web/actions?workflow=jell
 | [`docs/adr/`](docs/adr/README.md) | architectuurbesluiten ADR-0001…0012 (ADR-0011: upgrade naar 12.x; ADR-0012: contract 1.3) |
 | [`docs/platform-v2/UPSTREAM_GEDRAG.md`](docs/platform-v2/UPSTREAM_GEDRAG.md) | register van upstream-gedrag, webdeel (haakpunten, ankercontrole) |
 | [`docs/platform-v2/BOUWVERIFICATIE_P4-0.md`](docs/platform-v2/BOUWVERIFICATIE_P4-0.md) | metingen van P4-0 op v12.4 (commando's en uitkomsten) |
-| [`docs/platform-v2/PLATFORM_CONTRACTEN.md`](docs/platform-v2/PLATFORM_CONTRACTEN.md) | platformcontract 1.3 (kopie, bron: `lvos04/ai-server-manager`; conformiteitslijst `CONTRACT_1.3_CONFORMITEIT.md`) |
+| [`docs/platform-v2/PLATFORM_CONTRACTEN.md`](docs/platform-v2/PLATFORM_CONTRACTEN.md) | platformcontract 1.4 (kopie, bron: `lvos04/ai-server-manager`; conformiteitslijsten `CONTRACT_1.4_CONFORMITEIT.md` en `CONTRACT_1.3_CONFORMITEIT.md`) |
 | [`docs/platform-v2/EVIDENCE.json`](docs/platform-v2/EVIDENCE.json) | bewijs per Excel-ID (contract §11) |
 | [`deploy/truenas/CUSTOM_APP.md`](deploy/truenas/CUSTOM_APP.md) | waarom er geen eigen Custom App is (zit in `jelly-leon`) |
 

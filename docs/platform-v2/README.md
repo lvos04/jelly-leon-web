@@ -32,12 +32,12 @@ Onbekende NAS-gegevens (D01–D18) worden nooit met voorbeeldwaarden ingevuld; z
   de oude rijen; de oude tekst staat er letterlijk vooraan in) en de testrijen JLT-01…74 (conventie van ai-server-manager:
   Fase `P6 - E2E`, Soort `Testen`, startstatus en bewijsrijen in `Afhankelijkheid`). Nooit `Gereed` of `Geslaagd`.
 
-## Platformcontract 1.3
+## Platformcontract 1.4
 
-- [`PLATFORM_CONTRACTEN.md`](PLATFORM_CONTRACTEN.md) (`contracts 1.3`) en
-  [`CONTRACT_1.3_CONFORMITEIT.md`](CONTRACT_1.3_CONFORMITEIT.md) zijn **byte-gelijke kopieën** uit
-  `lvos04/ai-server-manager` (bron van waarheid): contractkopie byte-gelijk aan `ai-server-manager@e88a290`
-  (aanvulling C-12, blijft contracts 1.3); de 1.2-lijst
+- [`PLATFORM_CONTRACTEN.md`](PLATFORM_CONTRACTEN.md) (`contracts 1.4`) en
+  [`CONTRACT_1.4_CONFORMITEIT.md`](CONTRACT_1.4_CONFORMITEIT.md) zijn **byte-gelijke kopieën** uit
+  `lvos04/ai-server-manager` (bron van waarheid) op `ai-server-manager@59e30bf` (C1.4-ALG-01, Gate P5 G-35); de
+  1.3-lijst [`CONTRACT_1.3_CONFORMITEIT.md`](CONTRACT_1.3_CONFORMITEIT.md) houdt de bestaande punten voor deze repo; de 1.2-lijst
   [`CONTRACT_1.2_CONFORMITEIT.md`](CONTRACT_1.2_CONFORMITEIT.md) blijft als historie staan, byte-gelijk aan dezelfde
   bron-commit. Nooit hier bewerken: een nieuwe stand overnemen = opnieuw byte-gelijk kopiëren en bron-commit + sha256 in
   `tools/jelly-leon-web/contract_drift.py` bijwerken. De drifttest (`contract_drift.py`, tests in
@@ -52,7 +52,8 @@ Onbekende NAS-gegevens (D01–D18) worden nooit met voorbeeldwaarden ingevuld; z
 
 ## Bestanden
 
-- `PLATFORM_CONTRACTEN.md` (kopie, `contracts 1.3`)
+- `PLATFORM_CONTRACTEN.md` (kopie, `contracts 1.4`)
+- `CONTRACT_1.4_CONFORMITEIT.md` (kopie)
 - `CONTRACT_1.3_CONFORMITEIT.md` (kopie)
 - `CONTRACT_1.2_CONFORMITEIT.md` (kopie, historie)
 - `00_START/BESLUITEN_EN_ONBEKENDEN.md`

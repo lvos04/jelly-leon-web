@@ -22,12 +22,12 @@
   {
     "id": "EX48",
     "status": "Bezig",
-    "validatie": "Sim-getest",
+    "validatie": "Sim-getest; NIET GEVALIDEERD (account)",
     "bewijs": "tools/jelly-leon-web/tests/test_upstream_sync.py::test_merge_incompatible_tag_fails_cleanly_ex48 en ::test_herbasis_fails_cleanly_when_patch_no_longer_applies_ex48; test-evidence/p0-upstream-syncproef-v12.4.json (echte upstream v12.4: merge exit 2; herbasis → workflow_check exit 1 en npm ci EBADENGINE); commits 59c1b398e, d7cd9e9dc; tools/jelly-leon-web/tests/test_sync_workflow.py::test_failed_tag_detection_fails_the_step (fout in de detectie faalt i.p.v. stil 'geen kandidaat'); commit 715adb1ec; onafhankelijke review contract 1.2: beide EX48-tests lokaal opnieuw geslaagd (75 tool-tests, commit b20c7e1a9); P4-0: de twee terechte weigeringen uit de proef zijn bij de echte herbasis opnieuw gemeten (workflow_check.py exit 1 met 10 onbewaakte geheimgebruiken; npm ci met Node 22.23.4 EBADENGINE) en daarna opgelost (JLW-0001, Node 24.22.2); nieuwe EX48-tests: test_toolchain_upstream_engines_raised_blocks_sync, test_changed_upstream_behaviour_blocks, test_moved_file_blocks, test_upstream_workflow_run_v124_without_guard_fails_and_jlw_0001_fixes_it (commits f30d9e64f, a937fc5bd, 0e3352ca9)",
-    "blokkade": "Echte run van upstream-sync.yml op GitHub nog niet uitgevoerd.",
+    "blokkade": "NIET GEVALIDEERD (account): echte run van upstream-sync.yml op GitHub nog niet uitgevoerd.",
     "opmerking": "Webdeel: een incompatibele upstream-update laat de sync falen (exit 2, branch opgeruimd, werkboom schoon) of laat de controles erna falen; de workflow publiceert nooit een image of release. Teruggezet van Sim-geslaagd naar Sim-getest (gate golf 2, V-098): de echte run van upstream-sync.yml is niet uitgevoerd (zie blokkade); alleen de tests met nep-upstreams en de proef op v12.4 zijn gedraaid.",
     "repo": "jelly-leon-web",
-    "bijgewerkt": "2026-11-09"
+    "bijgewerkt": "2026-12-10"
   },
   {
     "id": "I24-24-01",
@@ -478,6 +478,16 @@
     "bewijs": "Webdeel 'weergave van status en markering' (S-P5-120/121): statusbalk in de dialoog 'Ondertitels (Jelly Leon)' met nl_status en reden (elke van de 10 waarden een eigen Nederlandse tekst; onbekend grijs, nooit groen; reden en bronnaam via textContent, <script> blijft tekst), vertaalstatus per vertaling als badge met tekst (alle 8 statussen, onbekend grijs) en QC-samenvatting; markering in de correctie-editor vóór opslaan: regels > 42 tekens, een 3e regel en > 17 tekens per seconde gemarkeerd met tekst en kleur, bevindingen (flags) en 'uit geheugen' per cue. Editor, 412 en woordenlijst: zie B03-048. Browser (Chromium headless, fork-build tegen stock 12.4 op digest; de routes van module Subtitles STATEFUL in de browser nagebootst, contracttrouw aan jelly-leon@cf6d292dcd: revisie en ETag lopen op, 428 zonder en 412 bij verouderde If-Match, route 8 met revision en 404 bij restore van de huidige revisie, feedback 200 met votes): web_smoke.py --modus fork --ondertitels mock 102/102 stappen (--zonder-herstart) exit 0 (Modern en Legacy). Unit: vitest 687/687 (subtitles.test.ts 37, editor.test.ts 19); forktools-pytest 363 passed met test_ondertitels_proef.py; lint 0 fouten, stylelint, build:check, build:production en escheck (ES5) exit 0.",
     "blokkade": "NIET GEVALIDEERD (echte NAS): de echte serverplugin met module Subtitles (routes 1-3 en 6-10 van jelly-leon) en echte vertalingen; NIET GEVALIDEERD (hardware): echte televisies en mobiele apps, echte schermlezers op echte apparaten; zie N-P6-10.",
     "opmerking": "NIET GEVALIDEERD: echte televisies en mobiele apps, echte schermlezers op echte apparaten, de NAS. Webdeel: alleen statusweergave en markering; de routes zijn in de browser contracttrouw nagebootst, niet de echte serverplugin."
+  },
+  {
+    "id": "JLT-27",
+    "repo": "jelly-leon-web",
+    "bijgewerkt": "2026-12-10",
+    "status": "Bezig",
+    "validatie": "Sim-getest; Unit-getest; NIET GEVALIDEERD (echte NAS); NIET GEVALIDEERD (hardware)",
+    "bewijs": "Deel web (S-P5-120), injectie en rechten in het scherm: negatief (a) zonder rechten geen actieknoppen (vitest src/jelly-leon/subtitles/subtitles.test.ts 'should show no buttons for a user without rights (a)'; browser tools/jelly-leon-web/e2e/ondertitels_proef.py 'W2 (a)') en negatief (f) <script> in status en reden als platte tekst, niet uitgevoerd (vitest 'should show the status, reason, sources and quality summary as plain text (f)'; browser 'W2 (f)'). Beide in Modern en Legacy (Chromium headless, fork-build tegen stock 12.4 op digest; de routes van module Subtitles contracttrouw in de browser nagebootst): web_smoke.py --modus fork --ondertitels mock 102/102 stappen (--zonder-herstart) exit 0. Unit: vitest 687/687 (subtitles.test.ts 37); forktools-pytest met test_ondertitels_proef.py. Zie B03-048 en B03-049; de serverkant van JLT-27 staat in jelly-leon.",
+    "blokkade": "NIET GEVALIDEERD (echte NAS): de echte serverplugin met module Subtitles en een echte mt-app; NIET GEVALIDEERD (hardware): echte televisies en mobiele apps; zie N-P6-10.",
+    "opmerking": "Deel web van JLT-27 (Gate P5, G-22). Alleen met in de browser nagebootste routes; de serverkant (uit 501, onbereikbaar 503, adresweigering, licentie en sha256) hoort bij jelly-leon."
   },
   {
     "id": "JLT-29",
